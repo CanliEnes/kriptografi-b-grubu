@@ -127,10 +127,13 @@ class GF2m(SonluCisimBase):
         return tablo
 
     def topla(self, a: int, b: int) -> int:
-        return a ^ b
+        return (a ^ b) & (self.boyut - 1)
 
     def carp(self, a: int, b: int) -> int:
-        # Kaydır-ve-topla: b'nin her 1 bitinde a eklenir; m. bit taşarsa polinomla indirgenir.
+        # Girdiler m bite maskelenir: b < 0 sonsuz döngüsünü ve aralık taşmasını engeller.
+        maske = self.boyut - 1
+        a &= maske
+        b &= maske
         sonuc = 0
         while b:
             if b & 1:
@@ -143,6 +146,7 @@ class GF2m(SonluCisimBase):
 
     def us(self, taban: int, us: int) -> int:
         # Negatif üs çarpımsal ters üzerinden; taban=0 ise ters=0 olduğundan sonuç 0.
+        taban &= self.boyut - 1
         if us < 0:
             return self.us(self.ters(taban), -us)
         sonuc = 1

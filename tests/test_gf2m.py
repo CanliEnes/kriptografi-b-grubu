@@ -127,6 +127,16 @@ class TestGF2m(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Geçersiz sıra"):
             GF2m("x^4 + x + 1").elemanlar("yanlis")
 
+    def test_aralik_maskesi_ve_negatif_carp(self) -> None:
+        gf = GF2m("x^4 + x + 1")
+        # Negatif b sonsuz döngüye girmemeli; tüm aritmetik [0, boyut-1] aralığında kalmalı.
+        self.assertEqual(gf.carp(5, -1), gf.carp(5, 15))
+        self.assertEqual(gf.carp(-1, 5), gf.carp(15, 5))
+        self.assertEqual(gf.carp(20, 1), 4)
+        self.assertEqual(gf.topla(20, 1), 5)
+        self.assertEqual(gf.us(20, 1), 4)
+        self.assertEqual(gf.us(-1, 1), 15)
+
 
 if __name__ == "__main__":
     unittest.main()
