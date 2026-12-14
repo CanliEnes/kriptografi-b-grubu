@@ -157,6 +157,36 @@ class TestUI(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"en fazla GF\(2\^10\)"):
             ui._hesapla("x^11 + x^2 + 1", "x^-1")
 
+    def test_koyu_tema_ve_sim_efekti(self) -> None:
+        import tkinter as tk
+        try:
+            kok = tk.Tk()
+        except tk.TclError as hata:
+            self.skipTest(f"Tkinter ekran bağlamı yok: {hata}")
+        kok.withdraw()
+        self.addCleanup(kok.destroy)
+
+        self.ui._arayuz_kur(kok)
+        self.ui._guncelle()
+        self.assertEqual(self.ui._tema, "acik")
+        self.assertEqual(kok.cget("bg"), "#FFFFFF")
+
+        self.ui._tema_degistir()
+        self.assertEqual(self.ui._tema, "koyu")
+        self.assertEqual(kok.cget("bg"), "#0F172A")
+        self.assertEqual(self.ui._tuval.cget("bg"), "#0F172A")
+        self.assertEqual(self.ui._kart_widget[1][0].cget("bg"), "#052E16")
+
+        self.ui._ornek_yukle("x^4 + x + 1", "x^3")
+        self.assertEqual(self.ui._kart_widget[1][0].cget("bg"), "#450A0A")
+
+        self.ui._sim_ekle(100, 100)
+        self.assertEqual(len(self.ui._simler), 1)
+
+        self.ui._tema_degistir()
+        self.assertEqual(self.ui._tema, "acik")
+        self.assertEqual(kok.cget("bg"), "#FFFFFF")
+
 
 if __name__ == "__main__":
     unittest.main()
