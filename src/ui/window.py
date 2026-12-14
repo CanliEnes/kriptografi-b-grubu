@@ -60,6 +60,20 @@ def _tablo_doldur(
         agac.insert("", tk.END, tags=("cift" if i % 2 == 0 else "tek",), values=satir)
 
 
+def _karistir(r1: str, r2: str, t: float) -> str:
+    """İki hex rengi t oranında karıştırır (ısı haritası için)."""
+    a = [int(r1[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(r2[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(a, b))
+
+
+def _isi_rengi(r: dict[str, str], deger: int, enbuyuk: int, isaretli: bool) -> tuple[str, bool]:
+    """Hücre rengi ve yazının beyaz olup olmayacağı (pozitif mavi, negatif kırmızı)."""
+    t = min(1.0, abs(deger) / enbuyuk) if enbuyuk else 0.0
+    hedef = r["hata"] if isaretli and deger < 0 else r["mavi_h"]
+    return _karistir(r["bg"], hedef, t * 0.9), t > 0.55
+
+
 class UygulamaArayuzu(UygulamaArayuzuBase):
     """Problem 4 implementasyonu: UygulamaArayuzuBase kontratını uygular."""
 
@@ -160,13 +174,104 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         return agac
 
     def _matris_sekmesi(self, defter: ttk.Notebook, ad: str, formul: str) -> ttk.Treeview:
+        tur = "ddt" if "DDT" in ad else "lat"
         s = tk.Frame(defter, padx=8, pady=8)
         self._kaydet(s, bg="bg")
         defter.add(s, text=ad)
         lbl = tk.Label(s, text=formul, font=F_UI)
         self._kaydet(lbl, bg="bg", fg="ikincil")
-        lbl.pack(anchor=tk.W, pady=(0, 8))
-        return self._agac_olustur(s)
+        lbl.pack(anchor=tk.W)
+        bar = tk.Frame(s)
+        self._kaydet(bar, bg="bg")
+        bar.pack(fill=tk.X, pady=(4, 8))
+        gorunum = tk.StringVar(s, value="isi")
+        govde = tk.Frame(s)
+        self._kaydet(govde, bg="bg")
+        for metin, val in (("Isı haritası", "isi"), ("Tablo", "tablo")):
+            ttk.Radiobutton(bar, text=metin, variable=gorunum, value=val,
+                            command=lambda: self._gorunum_degisti(tur)).pack(side=tk.LEFT,
+                                                                             padx=(0, 12))
+        bilgi = tk.StringVar(s, value="Farenizi bir hücrenin üstüne getirin: değeri burada "
+                                      "gösterilir. Koyu renk = büyük değer.")
+        bilgi_lbl = tk.Label(bar, textvariable=bilgi, font=F_KUCUK)
+        self._kaydet(bilgi_lbl, bg="bg", fg="mavi")
+        bilgi_lbl.pack(side=tk.LEFT)
+        govde.pack(fill=tk.BOTH, expand=True)
+        isi_kutu = self._kutu(govde, px=0, py=0)
+        tuval = tk.Canvas(isi_kutu, highlightthickness=0)
+        self._kaydet(tuval, bg="bg")
+        dy = ttk.Scrollbar(isi_kutu, orient=tk.VERTICAL, command=tuval.yview)
+        dx = ttk.Scrollbar(isi_kutu, orient=tk.HORIZONTAL, command=tuval.xview)
+        tuval.configure(yscrollcommand=dy.set, xscrollcommand=dx.set)
+        dy.pack(side=tk.RIGHT, fill=tk.Y)
+        dx.pack(side=tk.BOTTOM, fill=tk.X)
+        tuval.pack(fill=tk.BOTH, expand=True)
+        tuval.bind("<Motion>", lambda e: self._isi_goster(tur, e))
+        tablo_kutu = tk.Frame(govde)
+        self._kaydet(tablo_kutu, bg="bg")
+        agac = self._agac_olustur(tablo_kutu)
+        if not hasattr(self, "_matris_ui"):
+            self._matris_ui: dict[str, dict] = {}
+        self._matris_ui[tur] = {"gorunum": gorunum, "isi": isi_kutu, "tablo": tablo_kutu,
+                                "tuval": tuval, "bilgi": bilgi, "hucre": 0, "ust": 0}
+        isi_kutu.pack(fill=tk.BOTH, expand=True)
+        return agac
+
+    def _gorunum_degisti(self, tur: str) -> None:
+        u = self._matris_ui[tur]
+        acik, kapali = ("isi", "tablo") if u["gorunum"].get() == "isi" else ("tablo", "isi")
+        u[kapali].pack_forget()
+        u[acik].pack(fill=tk.BOTH, expand=True)
+
+    def _isi_ciz(self, tur: str) -> None:
+        """DDT veya LAT matrisini renkli hücrelerle çizer (değer büyüdükçe koyulaşır)."""
+        u = self._matris_ui[tur]
+        t = u["tuval"]
+        t.delete("all")
+        analiz, r = getattr(self, "_son_analiz", None), self._r
+        if analiz is None:
+            return
+        matris = analiz.ddt if tur == "ddt" else analiz.lat
+        n = len(matris)
+        enbuyuk = analiz.max_ddt if tur == "ddt" else analiz.max_lat
+        hucre = max(3, min(36, 640 // n))
+        ust = 34 if n <= 64 else 6
+        u["hucre"], u["ust"] = hucre, ust
+        yaz = n <= 32
+        for i in range(n):
+            if yaz:
+                t.create_text(ust - 6, ust + i * hucre + hucre / 2, text=f"{i:X}", anchor=tk.E,
+                              font=F_KUCUK, fill=r["ikincil"])
+                t.create_text(ust + i * hucre + hucre / 2, ust - 10, text=f"{i:X}",
+                              font=F_KUCUK, fill=r["ikincil"])
+            for j in range(n):
+                v = matris[i][j]
+                renk, beyaz = _isi_rengi(r, v, enbuyuk, tur == "lat")
+                x0, y0 = ust + j * hucre, ust + i * hucre
+                t.create_rectangle(x0, y0, x0 + hucre, y0 + hucre, fill=renk,
+                                   outline=r["kenar"] if yaz else "")
+                if yaz and v:
+                    t.create_text(x0 + hucre / 2, y0 + hucre / 2, text=str(v), font=F_KUCUK,
+                                  fill=r["beyaz"] if beyaz else r["metin"])
+        if yaz:
+            t.create_text(6, 10, anchor=tk.W, font=F_KUCUK, fill=r["ikincil"],
+                          text="satır: Δx" if tur == "ddt" else "satır: a, sütun: b")
+        t.configure(scrollregion=(0, 0, ust + n * hucre + 10, ust + n * hucre + 10))
+
+    def _isi_goster(self, tur: str, olay: tk.Event) -> None:
+        """Farenin altındaki hücrenin konumunu ve değerini yazar."""
+        u = self._matris_ui[tur]
+        analiz = getattr(self, "_son_analiz", None)
+        if analiz is None or not u["hucre"]:
+            return
+        t = u["tuval"]
+        j = int((t.canvasx(olay.x) - u["ust"]) // u["hucre"])
+        i = int((t.canvasy(olay.y) - u["ust"]) // u["hucre"])
+        matris = analiz.ddt if tur == "ddt" else analiz.lat
+        if not (0 <= i < len(matris) and 0 <= j < len(matris)):
+            return
+        ad = "DDT" if tur == "ddt" else "LAT"
+        u["bilgi"].set(f"{ad}[0x{i:X}][0x{j:X}] = {matris[i][j]}")
 
     def _arayuz_kur(self, kok: tk.Tk) -> None:
         self._kok = kok
@@ -295,6 +400,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         self._ddt_agac = self._matris_sekmesi(defter, "3. DDT", DDT_FORMUL)
         self._lat_agac = self._matris_sekmesi(defter, "4. LAT", LAT_FORMUL)
         self._sema_sekmesi(kok, defter)
+        self._son_analiz: AnalizSonuc | None = None
 
         kok.bind_all("<Motion>", self._sim_hareket, add="+")
 
@@ -311,6 +417,8 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             agac.tag_configure("tek", background=self._r["kart"], foreground=self._r["metin"])
         self._birebir_kart_yenile()
         self._sema_ciz()
+        self._isi_ciz("ddt")
+        self._isi_ciz("lat")
 
     def _sim_hareket(self, olay: tk.Event) -> None:
         """Fare hareketinde tıklamaları engellemeden küçük sim parçacıkları üretir."""
@@ -521,8 +629,10 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             self._birebir_kart_yenile()
             for agac in (self._gf_agac, self._sbox_agac, self._ddt_agac, self._lat_agac):
                 _tablo_doldur(agac, [], [])
-            self._son_sbox = None
+            self._son_sbox, self._son_analiz = None, None
             self._sema_ciz()
+            self._isi_ciz("ddt")
+            self._isi_ciz("lat")
             return
 
         if self._uyari_serit.winfo_ismapped():
@@ -557,6 +667,9 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         self._son_sbox, self._son_bilgi = sbox, bilgi
         self._secim.configure(to=n - 1)
         self._sema_ciz()
+        self._son_analiz = analiz
+        self._isi_ciz("ddt")
+        self._isi_ciz("lat")
 
     def _birebir_kart_yenile(self) -> None:
         r = self._r
