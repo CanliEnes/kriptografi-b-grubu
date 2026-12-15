@@ -12,13 +12,16 @@ Desteklenen ifade dili (tüm işlemler GF(2^m) içinde yapılır):
   - Sabitler      : ondalık (11), onaltılık (0xB), ikili (0b1011); bit maskesi olarak
                     GF(2^m) elemanıdır, 2^m'den küçük olmalıdır.
                     a / α : cismin üreteci (cisim.uretec)
-  - Toplama       : +  ve  -  (GF(2^m)'de ikisi de XOR'dur)
-  - Çarpma        : *  veya yan yana yazım (2x, 3(x+1)); iki sayı yan yana yazılamaz.
+  - Toplama       : +  ve  -  (GF(2^m)'de ikisi de XOR'dur, -a == a)
+  - Çarpma        : *  veya yan yana yazım (2x, 3(x+1), x ters(x)); sayı yalnızca terimin
+                    başında yazılabilir (x2, (x+1)2 ve 2 3 kabul edilmez).
+  - Bölme         : /  ;  a / b = a * ters(b)  (b = 0 için ters(0) = 0 kuralı geçerlidir).
   - Üs            : ^  veya  ** ; tam sayı, negatif olabilir (x^-1, x^(-3)).
                     Negatif üs çarpımsal ters üzerinden hesaplanır (ters(0) == 0).
                     Üs zinciri (x^2^3) belirsiz olduğu için kabul edilmez; (x^2)^3 yazılır.
   - Fonksiyonlar  : ters(...) / inv(...)  -> çarpımsal ters
-  - Parantez      : ( ... )
+  - Parantez      : ( ... ), en fazla PARANTEZ_SINIRI kat iç içe.
+  - Unicode       : '−' eksi, '·' ve '×' çarpma, '÷' bölme olarak da yazılabilir.
 """
 
 import re
@@ -29,16 +32,19 @@ from src.contracts import SBoxSonuc, SKutusuUreticiBase, SonluCisimBase
 # Bir x değeri alıp GF(2^m) elemanı döndüren derlenmiş ifade
 _Ifade = Callable[[int], int]
 
+# Her parantez katı Python'da birkaç çağrı derinliği harcar; sınır RecursionError'ı önler.
+PARANTEZ_SINIRI = 64
+
 _TOKEN_DESENI = re.compile(
     r"""
-    \s*(?:
-        (?P<sayi>0[xXbB]\w*|\d+)
-      | (?P<isim>[A-Za-zα_][A-Za-z0-9_]*)
-      | (?P<op>\*\*|[+\-*^()])
-    )
+    (?P<sayi>0[xXbB]\w*|\d+)
+  | (?P<isim>[A-Za-zα_][A-Za-z0-9_]*)
+  | (?P<op>\*\*|[+\-*/^()])
     """,
     re.VERBOSE,
 )
+
+_ESDEGER_SEMBOLLER = str.maketrans({"−": "-", "·": "*", "×": "*", "÷": "/"})
 
 _FONKSIYONLAR = {"ters", "inv"}
 
@@ -52,22 +58,22 @@ def _sayi(metin: str) -> int:
 
 
 def _tokenlere_ayir(ifade: str) -> list[tuple[str, str]]:
+    """İfadeyi (tür, değer) parçalarına böler; hatalı karakterin gerçek konumunu bildirir."""
     tokenler: list[tuple[str, str]] = []
+    metin = ifade.translate(_ESDEGER_SEMBOLLER)
     konum = 0
-    metin = ifade.rstrip()
-    while konum < len(metin):
+    while True:
+        while konum < len(metin) and metin[konum].isspace():
+            konum += 1
+        if konum == len(metin):
+            return tokenler
         eslesme = _TOKEN_DESENI.match(metin, konum)
-        if not eslesme or eslesme.end() == konum:
-            raise ValueError(
-                f"İfadede geçersiz karakter: {metin[konum:].strip()[:1]!r} (konum {konum + 1})"
-            )
+        if not eslesme:
+            raise ValueError(f"İfadede geçersiz karakter: {metin[konum]!r} (konum {konum + 1})")
         tur = eslesme.lastgroup
         deger = eslesme.group(tur)
-        if tur == "op" and deger == "**":
-            deger = "^"
-        tokenler.append((tur, deger))
+        tokenler.append((tur, "^" if deger == "**" else deger))
         konum = eslesme.end()
-    return tokenler
 
 
 class _Ayristirici:
@@ -77,8 +83,8 @@ class _Ayristirici:
 
     Dilbilgisi:
         toplam   := terim (('+' | '-') terim)*
-        terim    := isaretli ('*' carpan | yan_yana)*  # yan_yana: x, a, ters(..) veya '('
-        isaretli := ('+' | '-')* carpan              # GF(2^m)'de -a == a
+        terim    := isaretli (('*' | '/') isaretli | yan_yana)*  # yan_yana: x, a, ters(..), '('
+        isaretli := ('+' | '-')* carpan                         # GF(2^m)'de -a == a
         carpan   := birincil ('^' tamsayi)?
         tamsayi  := ('+' | '-')? SAYI | '(' ('+' | '-')? SAYI ')'
         birincil := SAYI | 'x' | 'a' | 'α' | FONK '(' toplam ')' | '(' toplam ')'
@@ -88,6 +94,7 @@ class _Ayristirici:
         self.cisim = cisim
         self.tokenler = _tokenlere_ayir(ifade)
         self.i = 0
+        self.derinlik = 0
 
     # --- yardımcılar -------------------------------------------------------
     def _bak(self) -> tuple[str, str] | None:
@@ -118,14 +125,31 @@ class _Ayristirici:
             )
         return deger
 
+    def _parantez_ici(self) -> _Ifade:
+        """'(' alınmış olarak çağrılır; içteki toplamı okuyup ')' bekler."""
+        self.derinlik += 1
+        if self.derinlik > PARANTEZ_SINIRI:
+            raise ValueError(f"Parantezler en fazla {PARANTEZ_SINIRI} kat iç içe olabilir.")
+        ic = self._toplam()
+        self._bekle(")")
+        self.derinlik -= 1
+        return ic
+
     # --- dilbilgisi kuralları ------------------------------------------------
     def derle(self) -> _Ifade:
         if not self.tokenler:
             raise ValueError("Haritalama ifadesi boş olamaz.")
         fonk = self._toplam()
-        if self._bak() is not None:
-            raise ValueError(f"Beklenmeyen ifade parçası: {self._bak()[1]!r}")
-        return fonk
+        kalan = self._bak()
+        if kalan is None:
+            return fonk
+        if kalan == ("op", "^"):
+            raise ValueError("Üs zinciri belirsiz; (x^2)^3 gibi parantezle yazın.")
+        if kalan[0] == "sayi":
+            raise ValueError(
+                f"Sayı ({kalan[1]}) yalnızca terimin başında yazılabilir; '*' kullanın."
+            )
+        raise ValueError(f"Beklenmeyen ifade parçası: {kalan[1]!r}")
 
     def _toplam(self) -> _Ifade:
         parcalar = [self._terim()]
@@ -145,26 +169,28 @@ class _Ayristirici:
         return toplam
 
     def _terim(self) -> _Ifade:
-        carpanlar = [self._isaretli()]
+        # (çarpan, bölen_mi) çiftleri; bölen çarpanın tersi ile çarpılır.
+        carpanlar = [(self._isaretli(), False)]
         while True:
-            if self._op_mu("*"):
-                self._al()
-                carpanlar.append(self._carpan())
+            if self._op_mu("*", "/"):
+                bolen = self._al()[1] == "/"
+                carpanlar.append((self._isaretli(), bolen))
                 continue
             token = self._bak()
             # Yan yana yazım: 2x, 3(x+1), x ters(x); "2 3" gibi sayı ardından sayı hata verir
             if token is not None and (token[0] == "isim" or token == ("op", "(")):
-                carpanlar.append(self._carpan())
+                carpanlar.append((self._carpan(), False))
                 continue
             break
         if len(carpanlar) == 1:
-            return carpanlar[0]
-        carp = self.cisim.carp
+            return carpanlar[0][0]
+        carp, ters = self.cisim.carp, self.cisim.ters
 
         def carpim(x: int) -> int:
             sonuc = 1
-            for c in carpanlar:
-                sonuc = carp(sonuc, c(x))
+            for c, bolen in carpanlar:
+                deger = c(x)
+                sonuc = carp(sonuc, ters(deger) if bolen else deger)
             return sonuc
 
         return carpim
@@ -213,17 +239,14 @@ class _Ayristirici:
                 return lambda x: uretec
             if ad in _FONKSIYONLAR:
                 self._bekle("(")
-                ic = self._toplam()
-                self._bekle(")")
+                ic = self._parantez_ici()
                 ters = self.cisim.ters
                 return lambda x: ters(ic(x))
             raise ValueError(
                 f"Bilinmeyen isim: {deger!r}. Kullanılabilenler: x, a/α, ters(...), inv(...)."
             )
         if deger == "(":
-            ic = self._toplam()
-            self._bekle(")")
-            return ic
+            return self._parantez_ici()
         raise ValueError(f"Beklenmeyen sembol: {deger!r}")
 
 
@@ -234,7 +257,11 @@ def _ifade_derle(cisim: SonluCisimBase, ifade: str) -> _Ifade:
     try:
         return _Ayristirici(cisim, ifade).derle()
     except ValueError as hata:
-        raise ValueError(f"Geçersiz ifade: '{ifade.strip()}' — {hata}") from None
+        # Çok uzun girdi hata şeridini taşırmasın diye mesajda kısaltılır.
+        gosterim = ifade.strip()
+        if len(gosterim) > 60:
+            gosterim = gosterim[:57] + "..."
+        raise ValueError(f"Geçersiz ifade: '{gosterim}' — {hata}") from None
 
 
 class SKutusuUretici(SKutusuUreticiBase):
@@ -245,5 +272,5 @@ class SKutusuUretici(SKutusuUreticiBase):
         tablo = [0] * cisim.boyut
         for x in cisim.elemanlar("polinom"):
             tablo[x] = fonk(x)
-        birebir = len(set(tablo)) == len(tablo)
+        birebir = len(set(tablo)) == cisim.boyut
         return SBoxSonuc(tablo=tablo, m=cisim.m, ifade=ifade.strip(), birebir=birebir)

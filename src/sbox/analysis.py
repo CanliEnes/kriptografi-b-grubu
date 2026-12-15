@@ -12,6 +12,7 @@ Notlar:
     Bunun yerine her b sütunu için Hızlı Walsh-Hadamard Dönüşümü (FWHT)
     kullanılır: O(N^2 log N).
       W_b(a) = Σ_x (-1)^(<a,x> XOR <b,S(x)>)  =  2 * LAT[a][b]
+  - N >= 2 olmalıdır; N = 1'de N/2 tam sayı değildir ve LAT tanımsız kalır.
 """
 
 from src.contracts import AnalizSonuc, KriptanalizBase
@@ -24,11 +25,14 @@ def _parite(deger: int) -> int:
 
 def _dogrula(s_kutusu: list[int]) -> int:
     """S-kutusunun geçerli olduğunu kontrol eder ve N'yi döndürür."""
+    if not isinstance(s_kutusu, (list, tuple)):
+        raise ValueError(f"S-kutusu bir liste olmalı (verilen: {type(s_kutusu).__name__}).")
     n = len(s_kutusu)
-    if n == 0 or n & (n - 1):
-        raise ValueError(f"S-kutusu uzunluğu 2'nin kuvveti olmalı (verilen: {n}).")
+    if n < 2 or n & (n - 1):
+        raise ValueError(f"S-kutusu uzunluğu 2'nin kuvveti olmalı, en az 2 (verilen: {n}).")
     for x, y in enumerate(s_kutusu):
-        if not isinstance(y, int) or not 0 <= y < n:
+        # bool, int'in alt sınıfıdır; True/False bir S-kutusu çıktısı sayılmaz.
+        if isinstance(y, bool) or not isinstance(y, int) or not 0 <= y < n:
             raise ValueError(f"S[{x}] = {y!r} geçersiz; 0 .. {n - 1} aralığında olmalı.")
     return n
 
@@ -60,10 +64,12 @@ class Kriptanaliz(KriptanalizBase):
 
     def lat_olustur(self, s_kutusu: list[int]) -> list[list[int]]:
         n = _dogrula(s_kutusu)
+        # b & S(x) < N olduğundan parite bir kez tablolanır; her sütunda yeniden sayılmaz.
+        parite = [_parite(v) for v in range(n)]
         lat = [[0] * n for _ in range(n)]
         for b in range(n):
             # f_b(x) = (-1)^<b, S(x)>
-            isaretler = [1 - 2 * _parite(b & s_kutusu[x]) for x in range(n)]
+            isaretler = [1 - 2 * parite[b & s_kutusu[x]] for x in range(n)]
             walsh = _walsh_hadamard(isaretler)
             for a in range(n):
                 lat[a][b] = walsh[a] // 2
@@ -75,12 +81,9 @@ class Kriptanaliz(KriptanalizBase):
         n = len(ddt)
 
         # Diferansiyel tekdüzelik: dx = 0 satırı (her zaman DDT[0][0] = N) hariç
-        max_ddt = max((max(ddt[dx]) for dx in range(1, n)), default=0)
+        max_ddt = max(max(ddt[dx]) for dx in range(1, n))
         # Maksimum doğrusal sapma: yalnızca (a, b) = (0, 0) hücresi hariç
-        max_lat = max(
-            (abs(lat[a][b]) for a in range(n) for b in range(n) if a or b),
-            default=0,
-        )
+        max_lat = max(abs(lat[a][b]) for a in range(n) for b in range(n) if a or b)
         return AnalizSonuc(
             ddt=ddt,
             lat=lat,
