@@ -180,6 +180,16 @@ class TestUI(unittest.TestCase):
         self.ui._ornek_yukle("x^4 + x + 1", "x^3")
         self.assertEqual(self.ui._kart_widget[1][0].cget("bg"), "#450A0A")
 
+        # Animasyonlar: hücre hesabı, GF α kuvvetleri, sayarak gelen kart (olay döngüsü
+        # çalışmadan da son değer hemen yazılır)
+        self.ui._hucre_sec("ddt", 1, 1, animasyon=True)
+        self.assertIsNotNone(self.ui._matris_ui["ddt"]["is"])
+        self.ui._aciklama_yaz("ddt")
+        self.assertIsNone(self.ui._matris_ui["ddt"]["is"])
+        self.ui._gf_anim_atla()
+        self.assertTrue(self.ui._gf_durum["bitti"])
+        self.assertTrue(self.ui._kart_vars[2].get().startswith("δ = "))
+
         self.ui._sim_ekle(100, 100)
         self.assertEqual(len(self.ui._simler), 1)
 
