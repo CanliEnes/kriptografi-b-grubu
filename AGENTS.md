@@ -319,7 +319,7 @@ Her kart **aynen** kopyalanır. Kartın başındaki ortak paragraf, üç grubun 
   1. **Üst Kontrol Kartı:** İndirgenemez polinom girişi (`x^4 + x + 1`), haritalama fonksiyonu girişi (`x^-1`), sağda `Hesapla` butonu (`Enter` destekli) ve altta 3–4 hızlı örnek butonu.
   2. **Özet Metrik Çubuğu (4 Mini Beyaz Kart):** `Cisim & Boyut`, `Birebir (Evet/Hayır)`, `Max DDT (δ)`, `Max |LAT| & Doğrusalsızlık`.
   3. **4 Sekmeli Alan (`ttk.Notebook`):**
-     - `1. GF(2^m)`: `Polinom Sırası / Kuvvet Sırası (α^k)` seçimi + zebra satırlı tablo (`Ondalık | İkili | Hex | Kuvvet | Ters | Polinom`).
+     - `1. GF(2^m)`: `Polinom Sırası / Kuvvet Sırası (α^k)` seçimi + zebra satırlı tablo (`Ondalık | Hex | İkili | Polinom | Kuvvet | α gösterimi | Ters`).
      - `2. S-Kutusu`: Üstte kopyalanabilir dizi kutusu, altta `x → S(x)` tablosu.
      - `3. DDT`: Üstte formül açıklaması + yatay/dikey kaydırmalı monospace matris.
      - `4. LAT`: Üstte formül açıklaması + yatay/dikey kaydırmalı monospace matris.

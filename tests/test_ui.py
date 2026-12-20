@@ -5,6 +5,7 @@ import sys
 import time
 import tkinter as tk
 import unittest
+from unittest import mock
 
 from src.contracts import (
     AnalizSonuc,
@@ -299,8 +300,13 @@ class TestGercekArayuz(unittest.TestCase):
     def _sahne_sonu(self, no: int) -> str:
         """Sahneyi son karesine kadar oynatır ve alt yazısını döndürür."""
         s = self.ui._sunum
-        s.git(no)
-        self._bekle(lambda: s.tuval.find_withtag("altyazi"))
+        siradaki: list[tuple] = []
+        # Kareler elle ilerletilir; yoksa sunum, sonuç okunmadan sonraki sahneye geçebilir.
+        with mock.patch.object(s, "_zamanla", lambda _ad, _ms, *is_: siradaki.append(is_)):
+            s.git(no)
+            while siradaki[-1][0] != s.git:
+                fonk, *arg = siradaki.pop()
+                fonk(*arg)
         return s.tuval.itemcget("altyazi", "text")
 
     def test_sunum_sonuclari_dogru(self) -> None:

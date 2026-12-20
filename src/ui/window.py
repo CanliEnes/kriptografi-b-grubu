@@ -11,7 +11,7 @@ from src.contracts import (
     AnalizSonuc, GFElemanBilgi, KriptanalizBase, SBoxSonuc,
     SKutusuUreticiBase, SonluCisimBase, UygulamaArayuzuBase,
 )
-from src.ui.sunum import Sunum
+from src.ui.sunum import Sunum, matris_resmi
 
 BASLIK = "Kriptografi Laboratuvarı — GF(2^m), S-Kutusu, DDT & LAT"
 R_ACIK = {
@@ -48,7 +48,7 @@ EKSENLER = {"ddt": ("Çıkış Farkı (b)", "Giriş Farkı (a)"),
 DERS_SINIR = 64  # Slayt biçimli tablo bu boyuta kadar çizilir; üstünde ısı haritası ya da liste
 ANIM_TOPLAM_MS, ANIM_EN_AZ_MS = 4000, 12  # Hücre animasyonu: toplam süre ve en kısa adım
 SAYMA_KARE = 14  # Kartlardaki sayılar bu kadar karede 0'dan hedefe sayar
-GF_BASLIK = ["Ondalık", "İkili", "Hex", "Kuvvet", "α gösterimi", "Ters", "Polinom"]
+GF_BASLIK = ["Ondalık", "Hex", "İkili", "Polinom", "Kuvvet", "α gösterimi", "Ters"]
 SBOX_BASLIK = ["x", "x (İkili)", "x (Hex)", "S(x)", "S(x) (İkili)", "S(x) (Hex)"]
 KART_BASLIK = ("Cisim & Boyut", "Birebir (Evet/Hayır)", "Max DDT (δ)",
                "Max |LAT| & NLM (en fazla)")
@@ -58,7 +58,7 @@ SIM_SEMBOLLER = ("✦", "✧", "★", "·")
 SIM_RENK_ACIK = ("#2563EB", "#EC4899", "#EAB308", "#8B5CF6", "#06B6D4")
 SIM_RENK_KOYU = ("#FDE047", "#38BDF8", "#F472B6", "#C084FC", "#4ADE80")
 # Canlı şema: bitlerin yol karesi, kutuda bekleme karesi, kare süresi (ms)
-SEMA_YOL, SEMA_KUTU, SEMA_KARE_MS = 16, 6, 35
+SEMA_YOL, SEMA_KUTU, SEMA_KARE_MS = 35, 13, 16
 URETIM_IPUCU = "Her x için f(x) değerinin nasıl bulunduğunu adım adım izleyin."
 
 
@@ -623,11 +623,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         yaz = n <= 32
         if not yaz:
             # Her hücreyi ayrı kutu çizmek AES'te 65 bin nesne demek; tek resim olarak basılır.
-            renkler = {v: _isi_rengi(r, v, enbuyuk, tur == "lat")[0]
-                       for v in {v for satir in matris for v in satir}}
-            resim = tk.PhotoImage(master=t, width=n, height=n)
-            resim.put(" ".join("{" + " ".join(renkler[v] for v in satir) + "}"
-                               for satir in matris))
+            resim = matris_resmi(t, matris, lambda v: _isi_rengi(r, v, enbuyuk, tur == "lat")[0])
             u["resim"] = resim.zoom(hucre)  # başvuru tutulmazsa Tk resmi siler
             t.create_image(ust, ust, anchor=tk.NW, image=u["resim"])
         for i in range(n if yaz else 0):
@@ -1471,9 +1467,9 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         # Ders notundaki yazım: α^7 = α^3 + α + 1. Bu yalnızca üreteç α = x iken doğrudur;
         # AES gibi üreteci x olmayan cisimlerde polinom x cinsinden bırakılır.
         x_uretec = self._son_cisim is not None and self._son_cisim.uretec == 2
-        satirlar = [(e.ondalik, e.ikili, e.hex, e.kuvvet,
+        satirlar = [(e.ondalik, e.hex, e.ikili, e.polinom, e.kuvvet,
                      e.polinom.replace("x", "α") if x_uretec else e.polinom,
-                     e.ters, e.polinom) for e in elemanlar]
+                     e.ters) for e in elemanlar]
         _tablo_doldur(self._gf_agac, GF_BASLIK, satirlar)
 
     def _sira_degisti(self) -> None:

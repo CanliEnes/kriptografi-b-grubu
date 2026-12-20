@@ -40,13 +40,10 @@ def _dogrula(s_kutusu: list[int]) -> int:
 def _walsh_hadamard(vektor: list[int]) -> list[int]:
     """Yerinde olmayan hızlı Walsh-Hadamard dönüşümü (uzunluk 2'nin kuvveti)."""
     v = list(vektor)
-    h = 1
-    while h < len(v):
-        for i in range(0, len(v), 2 * h):
-            for j in range(i, i + h):
-                u, w = v[j], v[j + h]
-                v[j], v[j + h] = u + w, u - w
-        h *= 2
+    # Her turda en düşük bit dönüştürülüp en üste taşınır; m tur sonunda sıra başa döner.
+    for _ in range(len(v).bit_length() - 1):
+        ciftler, tekler = v[::2], v[1::2]
+        v = [u + w for u, w in zip(ciftler, tekler)] + [u - w for u, w in zip(ciftler, tekler)]
     return v
 
 
@@ -66,14 +63,12 @@ class Kriptanaliz(KriptanalizBase):
         n = _dogrula(s_kutusu)
         # b & S(x) < N olduğundan parite bir kez tablolanır; her sütunda yeniden sayılmaz.
         parite = [_parite(v) for v in range(n)]
-        lat = [[0] * n for _ in range(n)]
+        sutunlar = []
         for b in range(n):
             # f_b(x) = (-1)^<b, S(x)>
-            isaretler = [1 - 2 * parite[b & s_kutusu[x]] for x in range(n)]
-            walsh = _walsh_hadamard(isaretler)
-            for a in range(n):
-                lat[a][b] = walsh[a] // 2
-        return lat
+            isaretler = [1 - 2 * parite[b & y] for y in s_kutusu]
+            sutunlar.append([w // 2 for w in _walsh_hadamard(isaretler)])
+        return [list(satir) for satir in zip(*sutunlar)]
 
     def analiz_et(self, s_kutusu: list[int]) -> AnalizSonuc:
         ddt = self.ddt_olustur(s_kutusu)  # S-kutusunu doğrulayan public metotlar
@@ -83,7 +78,7 @@ class Kriptanaliz(KriptanalizBase):
         # Diferansiyel tekdüzelik: dx = 0 satırı (her zaman DDT[0][0] = N) hariç
         max_ddt = max(max(ddt[dx]) for dx in range(1, n))
         # Maksimum doğrusal sapma: yalnızca (a, b) = (0, 0) hücresi hariç
-        max_lat = max(abs(lat[a][b]) for a in range(n) for b in range(n) if a or b)
+        max_lat = max(max(map(abs, satir if a else satir[1:])) for a, satir in enumerate(lat))
         return AnalizSonuc(
             ddt=ddt,
             lat=lat,

@@ -16,7 +16,7 @@ F_BASLIK, F_ALT = ("Segoe UI", 22, "bold"), ("Segoe UI", 12)
 F_DEV, F_ORTA = ("Segoe UI", 30, "bold"), ("Segoe UI", 15, "bold")
 F_NORMAL, F_KUCUK = ("Segoe UI", 12), ("Segoe UI", 10)
 F_BIT = ("Consolas", 14, "bold")
-KARE_MS = 22  # Uçuş ve kayma animasyonlarında iki kare arası
+KARE_MS = 16  # Uçuş ve kayma animasyonlarında iki kare arası
 SAHNE_ARASI_MS = 3500  # Sahne bitince sıradakine geçmeden önceki okuma süresi
 TEK_TEK_SINIR = 32  # Bundan büyük cisimde öğeler tek tek uçmaz, topluca işlenir
 EN_AZ_GEN, EN_AZ_YUK = 900, 520
@@ -26,6 +26,14 @@ _UST_SIMGE = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻")
 def _yumusat(t: float) -> float:
     """0..1 ilerlemeyi yavaş başlayıp yavaş biten harekete çevirir."""
     return t * t * (3 - 2 * t)
+
+
+def matris_resmi(ust: tk.Misc, matris: list[list[int]],
+                 renk: Callable[[int], str]) -> tk.PhotoImage:
+    """Matrisi her hücresi bir piksel olan resme çevirir (PPM verisi, tek seferde yüklenir)."""
+    bayt = {v: bytes.fromhex(renk(v)[1:]) for v in set().union(*matris)}
+    govde = b"".join([bayt[v] for satir in matris for v in satir])
+    return tk.PhotoImage(master=ust, data=b"P6 %d %d 255\n" % (len(matris[0]), len(matris)) + govde)
 
 
 def _us_yaz(metin: str) -> str:
@@ -203,8 +211,12 @@ class Sunum:
         return self.bilgi[v].hex[2:]
 
     def _adim_boyu(self) -> int:
-        """Büyük cisimde bir karede işlenecek öğe sayısı (sahne ~64 karede biter)."""
-        return 1 if self.n <= TEK_TEK_SINIR else max(1, self.n // 64)
+        """Büyük cisimde bir karede işlenecek öğe sayısı (sahne en çok 256 karede biter)."""
+        return max(1, self.n // 256)
+
+    def _adim_suresi(self, sahne_ms: int) -> int:
+        """Büyük cisimde sahne toplam sahne_ms sürsün diye iki adım arası bekleme."""
+        return max(KARE_MS, sahne_ms * self._adim_boyu() // self.n)
 
     # --- 1. yol haritası --------------------------------------------------------------------
     def _sahne_yol(self) -> Iterator[int]:
@@ -248,7 +260,7 @@ class Sunum:
             self._yazi(x, yy + yari + 2, ad, F_ORTA, None, etiket)
             self._yazi(x, yy + yari + 24, aciklama, F_KUCUK, r["ikincil"], etiket,
                        width=g - 12, justify=tk.CENTER)
-            yield from self._ucur(etiket, 0, 40, 0, 0, 12)
+            yield from self._ucur(etiket, 0, 40, 0, 0, 17)
             yield 350
         self._altyazi("Her durağı sırayla canlandıralım")
 
@@ -317,14 +329,14 @@ class Sunum:
         pol = self._yazi(sag, cy + 60, "", F_ORTA, width=W * 0.4, justify=tk.CENTER)
         ipucu = self._yazi(sag, cy + 124, "", F_NORMAL, r["ikincil"], width=W * 0.38,
                            justify=tk.CENTER)
-        adim = 1 if N <= 64 else N // 64 + 1
-        bekle = 90 if N > 64 else max(60, 5200 // N)
+        adim = self._adim_boyu()
+        bekle = self._adim_suresi(7000) if N > 64 else max(60, 5200 // N)
         for k in range(0, N, adim):
             son = min(k + adim, N) - 1
             x, y = yer[son]
             if k and N <= TEK_TEK_SINIR:
                 self._daire(*yer[k - 1], yari + 6, "", r["vurgu"], "halka", 3)
-                yield from self._ucur("halka", *yer[k - 1], x, y, 8)
+                yield from self._ucur("halka", *yer[k - 1], x, y, 11)
                 t.delete("halka")
             for j in range(k, son + 1):
                 t.itemconfigure(f"dugum{j}", fill=r["mavi"], outline=r["mavi"])
@@ -406,7 +418,7 @@ class Sunum:
         simdi = self._yazi(orta, cy + bh - 26, "", F_BIT, r["beyaz"])
         sayac = self._yazi(orta, cy + bh + 26, "", F_NORMAL, r["ikincil"])
         dolu = [0] * n
-        adim, kare_s = self._adim_boyu(), 9 if n <= 16 else 5
+        adim, kare_s = self._adim_boyu(), 13 if n <= 16 else 7
         yield 400
         for x0 in range(0, n, adim):
             for x in range(x0, min(x0 + adim, n)):
@@ -419,7 +431,7 @@ class Sunum:
                     t.delete("top")
                     t.itemconfigure("makine", outline=r["vurgu"])
                     t.itemconfigure(simdi, text=f"{self._hx(x)} → {self._hx(y)}")
-                    yield KARE_MS * 4
+                    yield 90
                     t.itemconfigure("makine", outline=r["mavi"])
                     xc, yc = merkez(sag, y)
                     self._top(orta + bg, cy, self._hx(y), r["basari"])
@@ -444,7 +456,7 @@ class Sunum:
                                   fill=r["vurgu"], width=2, tags="iz")
                     self._daire(xa if xb == orta - bg else xb, ya if xb == orta - bg else yb, 6,
                                 r["vurgu"], r["bg"], "iz")
-                yield 110
+                yield self._adim_suresi(7000)
         t.delete("iz")
         bos = dolu.count(0)
         if bos:
@@ -509,7 +521,7 @@ class Sunum:
                     yield 120
                     t.itemconfigure("makine", outline=r["mavi"])
                     self._top(x_f, yo, self._hx(fark), r["vurgu"])
-                    yield from self._ucur("top", x_f, yo, hx, hy, 10 if n <= 16 else 6, 24)
+                    yield from self._ucur("top", x_f, yo, hx, hy, 14 if n <= 16 else 8, 24)
                     t.delete("top")
                 t.coords(f"s{fark}", hx - gen / 2 + bosluk, hy, hx + gen / 2 - bosluk, taban)
                 if gen >= 20:
@@ -519,7 +531,7 @@ class Sunum:
                 for oge, v in zip(yazilar, cift):
                     t.itemconfigure(oge, text=self._hx(v))
                 t.itemconfigure(fark_y, text=f"= {self._hx(fark)}")
-                yield 80
+                yield self._adim_suresi(5000)
         yield 300
         cizgi_y = taban - maks * birim
         t.create_line(sol, cizgi_y, W - 50, cizgi_y, fill=r["vurgu"], dash=(6, 4), width=2)
@@ -598,15 +610,15 @@ class Sunum:
             if n <= TEK_TEK_SINIR:
                 hedef = uclar[0 if tamam else 1]
                 self._top(sag, H * 0.55, self._hx(x), renk)
-                yield from self._ucur("top", sag, H * 0.55, *hedef, 9 if n <= 16 else 6, 70)
+                yield from self._ucur("top", sag, H * 0.55, *hedef, 13 if n <= 16 else 8, 70)
                 t.delete("top")
             yeni = (esit - farkli) / n * math.radians(32)
-            kare = 9 if n <= 16 else 4 if n <= TEK_TEK_SINIR else 1
+            kare = 13 if n <= 16 else 6 if n <= TEK_TEK_SINIR else 1
             for i in range(1, kare + 1):
                 # Kol yeni açıyı biraz aşıp geri gelir: sönümlü salınım
                 oran = 1.0 if i == kare else 1 - math.exp(-5 * i / kare) * math.cos(9 * i / kare)
                 uclar = ciz(egim + (yeni - egim) * oran, esit, farkli)
-                yield KARE_MS if n <= TEK_TEK_SINIR else 70
+                yield KARE_MS if n <= TEK_TEK_SINIR else self._adim_suresi(4500)
             egim = yeni
         lat = esit - n // 2
         t.itemconfigure(satir[4], text=f"LAT = {esit} − {n // 2} = {lat}", fill=r["vurgu"])
@@ -622,10 +634,7 @@ class Sunum:
         ortuler = []
         for x, ad, matris, enb, isaretli in ((W * 0.18, "DDT", an.ddt, an.max_ddt, False),
                                              (W * 0.515, "LAT", an.lat, an.max_lat, True)):
-            renkler = {v: self._isi_rengi(r, v, enb, isaretli)[0]
-                       for v in {v for s in matris for v in s}}
-            resim = tk.PhotoImage(master=t, width=n, height=n)
-            resim.put(" ".join("{" + " ".join(renkler[v] for v in s) + "}" for s in matris))
+            resim = matris_resmi(t, matris, lambda v: self._isi_rengi(r, v, enb, isaretli)[0])
             resim.put(r["cizgi"], to=(0, 0))  # (0, 0) her S-kutusunda aynıdır, dikkat çekmesin
             # Küçük tabloda kareler eşit kalsın diye tam katla, büyükte çeyrek katlarla ölçeklenir.
             resim = (resim.zoom(boy // n) if n <= 32
@@ -640,9 +649,9 @@ class Sunum:
             self._yazi(x, yy - 20, ad, F_ORTA)
             aciklama = "mavi: +   kırmızı: −" if isaretli else "belirgin renk: sık görülen fark"
             self._yazi(x, yy + g + 18, aciklama, F_KUCUK, r["ikincil"])
-        for i in range(1, 41):
+        for i in range(1, 56):
             for oge, x0, yy, g in ortuler:
-                t.coords(oge, x0, yy + g * _yumusat(i / 40), x0 + g, yy + g)
+                t.coords(oge, x0, yy + g * _yumusat(i / 55), x0 + g, yy + g)
             yield KARE_MS
         for oge, *_ in ortuler:
             t.delete(oge)
@@ -655,8 +664,8 @@ class Sunum:
                            outline=r["mavi"], width=16)
         yuzde = self._yazi(gx, gy - 8, "", F_BASLIK)
         self._yazi(gx, gy + 20, "doğrusal değil", F_KUCUK, r["ikincil"])
-        for i in range(1, 31):
-            d = _yumusat(i / 30) * oran
+        for i in range(1, 43):
+            d = _yumusat(i / 42) * oran
             t.itemconfigure(yay, extent=-359.9 * d)
             t.itemconfigure(yuzde, text=f"%{round(100 * d)}")
             yield KARE_MS
@@ -668,5 +677,5 @@ class Sunum:
             yy, etiket = gy + R + 42 + i * 46, f"kart{i}"
             self._kutu(gx - 100 + 60, yy - 18, gx + 100 + 60, yy + 18, r["kart"], yr, etiket)
             self._yazi(gx + 60, yy, metin, F_ORTA, yr, etiket)
-            yield from self._ucur(etiket, 60, 0, 0, 0, 10)
+            yield from self._ucur(etiket, 60, 0, 0, 0, 14)
         self._altyazi("En belirgin kareler saldırganın aradığı zayıf noktalardır")
