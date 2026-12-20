@@ -1,10 +1,11 @@
 """[GRUP 3 — Problem 4] GF(2^m), S-Kutusu, DDT ve LAT için açık/koyu temalı Tkinter arayüzü."""
 
 import random
+import re
 import time
 import tkinter as tk
 from tkinter import ttk
-from typing import Type
+from typing import Callable, Type
 
 from src.contracts import (
     AnalizSonuc, GFElemanBilgi, KriptanalizBase, SBoxSonuc,
@@ -55,6 +56,10 @@ SEMA_SINIR = 32  # Bundan büyük S-kutularında tüm eşleme çizgileri okunmaz
 SIM_SEMBOLLER = ("✦", "✧", "★", "·")
 SIM_RENK_ACIK = ("#2563EB", "#EC4899", "#EAB308", "#8B5CF6", "#06B6D4")
 SIM_RENK_KOYU = ("#FDE047", "#38BDF8", "#F472B6", "#C084FC", "#4ADE80")
+# Canlı şema: bitlerin yol karesi, kutuda bekleme karesi, kare süresi (ms)
+SEMA_YOL, SEMA_KUTU, SEMA_KARE_MS = 16, 6, 35
+URETIM_IPUCU = "Her x için f(x) değerinin nasıl bulunduğunu adım adım izleyin."
+SUNUM_BEKLE = 25  # Sunumda animasyon bitince sonraki adıma kadar beklenen 100 ms'lik dilim
 
 
 def _tablo_doldur(
@@ -84,6 +89,17 @@ def _isi_rengi(r: dict[str, str], deger: int, enbuyuk: int, isaretli: bool) -> t
     t = min(1.0, abs(deger) / enbuyuk) if enbuyuk else 0.0
     hedef = r["hata"] if isaretli and deger < 0 else r["mavi_h"]
     return _karistir(r["bg"], hedef, t * 0.9), t > 0.55
+
+
+def _us_bul(ifade: str) -> int | None:
+    """Haritalama tek bir üs ise (x^-1, x^7, ters(x)) üssü, değilse None döndürür."""
+    sade = ifade.replace(" ", "").replace("−", "-").replace("**", "^").lower()
+    if sade == "x":
+        return 1
+    if sade in ("ters(x)", "inv(x)"):
+        return -1
+    eslesme = re.fullmatch(r"x\^\(?([+-]?\d{1,9})\)?", sade)
+    return int(eslesme.group(1)) if eslesme else None
 
 
 def _nlm_ust_siniri(m: int) -> int:
@@ -117,10 +133,13 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         self._agaclar: list[ttk.Treeview] = []
         self._birebir_durum: str = "notr"
         self._simler: list[tk.Label] = []
-        self._kart_isleri: list[str] = []
-        self._gf_durum: dict | None = None
-        self._gf_is: str | None = None
         self._son_sim_t: float = 0.0
+        self._isler: dict[str, str] = {}
+        self._duraklatildi = False
+        self._sunum_no: int | None = None
+        self._sbox_hex: list[str] = []
+        self._sema_geo: dict | None = None
+        self._gf_durum: dict | None = None
 
     def _hesapla(
         self, polinom: str, ifade: str, sira: str = "polinom"
@@ -128,13 +147,32 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         """Pencere açmadan tüm hesaplama zincirini çalıştırır."""
         cisim = self.cisim_sinifi(polinom)
         if cisim.m > MAKS_M:
-            raise ValueError(f"Tablolar en fazla GF(2^{MAKS_M}) için gösterilir: '{polinom.strip()}'")
+            raise ValueError(
+                f"Tablolar en fazla GF(2^{MAKS_M}) için gösterilir: '{polinom.strip()}'")
         return (
             cisim,
             cisim.eleman_tablosu(sira=sira),
             (sb := self.sbox_uretici.olustur(cisim, ifade)),
             self.analizci.analiz_et(sb.tablo),
         )
+
+    # --- Animasyon zamanlayıcısı: her animasyonun bir adı ve en çok bir bekleyen karesi vardır ---
+    def _zamanla(self, ad: str, ms: int, fonk: Callable, *arg: object) -> None:
+        """fonk'u ms sonra çalıştırır; sunum duraklatıldıysa devam edilene kadar bekletir."""
+        self._durdur(ad)
+
+        def calis() -> None:
+            del self._isler[ad]
+            if self._duraklatildi:
+                self._zamanla(ad, 100, fonk, *arg)
+            else:
+                fonk(*arg)
+
+        self._isler[ad] = self._kok.after(ms, calis)
+
+    def _durdur(self, ad: str) -> None:
+        if ad in self._isler:
+            self._kok.after_cancel(self._isler.pop(ad))
 
     def _kaydet(self, widget: tk.Widget, **esleme: str) -> tk.Widget:
         """Widget'ı tema değişiminde otomatik güncellenecek listeye ekler."""
@@ -215,7 +253,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                    lambda e: tuval.yview_scroll(-1 if e.delta > 0 else 1, "units"))
         return kutu, tuval
 
-    def _matris_sekmesi(self, defter: ttk.Notebook, ad: str, formul: str) -> ttk.Treeview:
+    def _matris_sekmesi(self, defter: ttk.Notebook, ad: str, formul: str) -> None:
         tur = "ddt" if "DDT" in ad else "lat"
         s = tk.Frame(defter, padx=8, pady=8)
         self._kaydet(s, bg="bg")
@@ -271,6 +309,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         for t in (ders_tuval, tuval):
             t.bind("<Motion>", lambda e, t=t: self._isi_goster(tur, e, t))
             t.bind("<Button-1>", lambda e, t=t: self._hucre_tikla(tur, e, t))
+        ders_tuval.bind("<Configure>", lambda _e: self._ders_boyutla(tur))
         tablo_kutu = tk.Frame(sol)
         self._kaydet(tablo_kutu, bg="bg")
         agac = self._agac_olustur(tablo_kutu)
@@ -278,10 +317,10 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             self._matris_ui: dict[str, dict] = {}
         self._matris_ui[tur] = {"gorunum": gorunum, "isi": isi_kutu, "tablo": tablo_kutu,
                                 "ders": ders_kutu, "tuval": tuval, "dtuval": ders_tuval,
-                                "bilgi": bilgi, "metin": metin, "secili": None, "is": None,
-                                "hucre": 0, "ust": 0, "geo": None}
+                                "bilgi": bilgi, "metin": metin, "secili": None,
+                                "hucre": 0, "ust": 0, "geo": None,
+                                "agac": agac, "dolu": False, "resim": None}
         ders_kutu.pack(fill=tk.BOTH, expand=True)
-        return agac
 
     def _metin_etiketle(self, metin: tk.Text) -> None:
         """Hesap panelindeki vurgu renklerini geçerli temaya göre ayarlar."""
@@ -298,6 +337,34 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             if gorunum != secim:
                 u[gorunum].pack_forget()
         u[secim].pack(fill=tk.BOTH, expand=True)
+        if secim == "tablo":
+            self._liste_doldur(tur)
+
+    def _liste_doldur(self, tur: str) -> None:
+        """'Liste' görünümünü yalnızca açıldığında doldurur; 256 sütun her hesapta yazılmaz."""
+        u, analiz, bilgi = self._matris_ui[tur], self._son_analiz, self._son_bilgi
+        if analiz is None or u["dolu"]:
+            return
+        matris, kose = (analiz.ddt, "a \\ b") if tur == "ddt" else (analiz.lat, "Γa \\ Γb")
+        n = len(matris)
+        _tablo_doldur(u["agac"], [kose, *(bilgi[j].hex for j in range(n))],
+                      [(bilgi[i].hex, *satir) for i, satir in enumerate(matris)],
+                      52 if n <= 16 else 44)
+        u["dolu"] = True
+
+    def _satir_yuksekligi(self, tur: str) -> int:
+        """16 satıra kadar tabloyu pencereye sığdıran satır yüksekliği (18..26 piksel)."""
+        n = len(self._son_analiz.ddt)
+        yer = self._matris_ui[tur]["dtuval"].winfo_height()
+        # Sekme henüz açılmadıysa tuval 1 pikseldir; açılınca <Configure> yeniden çizdirir.
+        return max(18, min(26, (yer - 46) // (n + 2))) if yer > 1 else 26
+
+    def _ders_boyutla(self, tur: str) -> None:
+        """Pencere boyutu değişince slayt tablosunu yeni yüksekliğe göre yeniden çizer."""
+        geo = self._matris_ui[tur]["geo"]
+        if geo is not None and len(self._son_analiz.ddt) <= 16 \
+                and geo[3] != self._satir_yuksekligi(tur):
+            self._ders_ciz(tur)
 
     def _ders_ciz(self, tur: str) -> None:
         """Matrisi ders slaytlarındaki gibi çizer: eksen başlıkları, hex etiketler, kırmızı maks."""
@@ -317,7 +384,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                                "tıklayınca hesabı yine sağdaki panelde görünür.")
             t.configure(scrollregion=(0, 0, 600, 80))
             return
-        cw, ch = (36, 26) if n <= 16 else (30, 22) if n <= 32 else (26, 19)
+        cw, ch = (36, self._satir_yuksekligi(tur)) if n <= 16 else (30, 22) if n <= 32 else (26, 19)
         yazi, kalin = (F_DERS, F_DERS_K) if n <= 32 else (("Calibri", 9), ("Calibri", 9, "bold"))
         bas, hucre, cizgi = r["ders_bas"], r["ders_hucre"], r["ders_cizgi"]
         ust_eksen, sol_eksen = EKSENLER[tur]
@@ -445,7 +512,8 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                 satirlar.append((f"S({hx(x)}) XOR S({hx(y)}) = {hx(s[x])} XOR {hx(s[y])}"
                                  f"  →  {hx(fark)}{'   *' if fark == b else ''}\n", fark == b))
             say = sum(t for _, t in satirlar)
-            son = [(f"\n{say} satır işaretli  ⇒  XOR({hx(a)}, {hx(b)}) = {say}\n", "sonuc")]
+            son = [(f"\n{say} satır işaretli\n", "sonuc"),
+                   (f"XOR({hx(a)}, {hx(b)}) = {say}\n", "sonuc")]
         else:
             def bit(v: int) -> str:
                 return f"({v:0{m}b})"
@@ -460,12 +528,12 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                                  f"{sol}{'=' if sol == sag else '≠'}{sag}"
                                  f"{'   *' if sol == sag else ''}\n", sol == sag))
             say = sum(t for _, t in satirlar)
-            son = [(f"\n{say} satır işaretli  ⇒  LAT({hx(a)}, {hx(b)}) = "
-                    f"{say} − 2^{m - 1} = {say - n // 2}\n", "sonuc"),
+            son = [(f"\n{say} satır işaretli\n", "sonuc"),
+                   (f"LAT({hx(a)}, {hx(b)}) = {say} − 2^{m - 1} = {say - n // 2}\n", "sonuc"),
                    (f"NLM_S = 2^{m - 1} − maks|LAT| = {n // 2} − {analiz.max_lat}"
                     f" = {analiz.dogrusalsizlik}\n", "baslik")]
         if n > 32:  # uzun listede sonuç aşağıda kaybolmasın diye başta da yazılır
-            bas.append((son[0][0].lstrip("\n"), "sonuc"))
+            bas.append(son[1])
         return bas, satirlar, son
 
     def _metne_ekle(self, metin: tk.Text, parcalar: list[tuple[str, str]]) -> None:
@@ -477,12 +545,8 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
     def _anim_iptal(self, tur: str) -> None:
         """Süren hücre animasyonunu durdurur ve tablodaki sayaç rozetini kaldırır."""
         u = self._matris_ui[tur]
-        if u.get("is"):
-            try:
-                self._kok.after_cancel(u["is"])
-            except tk.TclError:
-                pass
-        u["is"] = None
+        self._durdur(tur)
+        self._durdur(f"{tur}_rozet")
         for t in (u["dtuval"], u["tuval"]):
             t.delete("sayac")
 
@@ -498,6 +562,8 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         if parcalar is None:
             return
         bas, satirlar, son = parcalar
+        # Satır uzunluğu m ile büyür (AES'te 57 karakter); panel en uzun satıra göre açılır.
+        metin.configure(width=max(46, max(len(yazi) for yazi, _ in satirlar) + 1))
         self._metne_ekle(metin, bas)
         if not animasyon:
             self._metne_ekle(metin, [(y, "tutan" if t else "") for y, t in satirlar] + son)
@@ -506,20 +572,19 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
 
         def adim(i: int, say: int) -> None:
             if i == len(satirlar):
-                u["is"] = None
                 self._metne_ekle(metin, son)
                 metin.see(tk.END)
-                self._kok.after(700, lambda: u["is"] is None and self._sayac_ciz(tur, None))
+                self._zamanla(f"{tur}_rozet", 700, self._sayac_ciz, tur, None)
                 return
             yazi, tutar = satirlar[i]
             self._metne_ekle(metin, [(yazi, "tutan" if tutar else "")])
             metin.see(tk.END)
             say += tutar
             self._sayac_ciz(tur, say, vurgu=tutar)
-            u["is"] = self._kok.after(gecikme, adim, i + 1, say)
+            self._zamanla(tur, gecikme, adim, i + 1, say)
 
         self._sayac_ciz(tur, 0)
-        u["is"] = self._kok.after(gecikme, adim, 0, 0)
+        self._zamanla(tur, gecikme, adim, 0, 0)
 
     def _sayac_ciz(self, tur: str, say: int | None, vurgu: bool = False) -> None:
         """Seçili hücrenin üstünde, hesap ilerledikçe artan kırmızı sayaç rozetini çizer."""
@@ -558,19 +623,27 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         ust = 34 if n <= 64 else 6
         u["hucre"], u["ust"] = hucre, ust
         yaz = n <= 32
-        for i in range(n):
-            if yaz:
-                t.create_text(ust - 6, ust + i * hucre + hucre / 2, text=f"{i:X}", anchor=tk.E,
-                              font=F_KUCUK, fill=r["ikincil"])
-                t.create_text(ust + i * hucre + hucre / 2, ust - 10, text=f"{i:X}",
-                              font=F_KUCUK, fill=r["ikincil"])
+        if not yaz:
+            # Her hücreyi ayrı kutu çizmek AES'te 65 bin nesne demek; tek resim olarak basılır.
+            renkler = {v: _isi_rengi(r, v, enbuyuk, tur == "lat")[0]
+                       for v in {v for satir in matris for v in satir}}
+            resim = tk.PhotoImage(master=t, width=n, height=n)
+            resim.put(" ".join("{" + " ".join(renkler[v] for v in satir) + "}"
+                               for satir in matris))
+            u["resim"] = resim.zoom(hucre)  # başvuru tutulmazsa Tk resmi siler
+            t.create_image(ust, ust, anchor=tk.NW, image=u["resim"])
+        for i in range(n if yaz else 0):
+            t.create_text(ust - 6, ust + i * hucre + hucre / 2, text=f"{i:X}", anchor=tk.E,
+                          font=F_KUCUK, fill=r["ikincil"])
+            t.create_text(ust + i * hucre + hucre / 2, ust - 10, text=f"{i:X}",
+                          font=F_KUCUK, fill=r["ikincil"])
             for j in range(n):
                 v = matris[i][j]
                 renk, beyaz = _isi_rengi(r, v, enbuyuk, tur == "lat")
                 x0, y0 = ust + j * hucre, ust + i * hucre
                 t.create_rectangle(x0, y0, x0 + hucre, y0 + hucre, fill=renk,
-                                   outline=r["kenar"] if yaz else "")
-                if yaz and v:
+                                   outline=r["kenar"])
+                if v:
                     t.create_text(x0 + hucre / 2, y0 + hucre / 2, text=str(v), font=F_KUCUK,
                                   fill=r["beyaz"] if beyaz else r["metin"])
         if yaz:
@@ -599,8 +672,10 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         self._temalilar.clear()
         self._agaclar.clear()
         kok.title(BASLIK)
-        kok.geometry("1120x760")
-        kok.minsize(860, 600)
+        # 16×16 tabloların tamamı açılışta görünsün diye ekran elverdiğince yüksek açılır
+        gen, yuk = min(1180, kok.winfo_screenwidth() - 40), min(860, kok.winfo_screenheight() - 90)
+        kok.geometry(f"{gen}x{yuk}+{(kok.winfo_screenwidth() - gen) // 2}+10")
+        kok.minsize(1040, 640)
         self._kaydet(kok, bg="bg")
         self._stilleri_kur(kok)
 
@@ -632,6 +707,8 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             bas_satir, textvariable=self._tema_btn_var, style="Ornek.TButton",
             command=self._tema_degistir,
         ).pack(side=tk.RIGHT)
+        ttk.Button(bas_satir, text="▶ Sunumu Başlat", style="Ornek.TButton",
+                   command=self._sunum_baslat).pack(side=tk.RIGHT, padx=(0, 6))
 
         satir = tk.Frame(self._ust_kart)
         self._kaydet(satir, bg="kart")
@@ -647,11 +724,11 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             e = ttk.Entry(satir, textvariable=var)
             e.grid(row=0, column=i * 2 + 1, sticky=tk.EW, padx=(0, 14))
             e.bind("<Return>", lambda _e: self._guncelle())
-        ttk.Button(satir, text="Hesapla", style="Birincil.TButton", command=self._guncelle).grid(
-            row=0, column=4, sticky=tk.E
-        )
+        self._hesap_btn = ttk.Button(satir, text="Hesapla", width=14, style="Birincil.TButton",
+                                     command=self._guncelle)
+        self._hesap_btn.grid(row=0, column=4, sticky=tk.E)
 
-        ornekler = tk.Frame(self._ust_kart)
+        ornekler = self._ornek_satir = tk.Frame(self._ust_kart)
         self._kaydet(ornekler, bg="kart")
         ornekler.pack(fill=tk.X, pady=(10, 0))
         orn_lbl = tk.Label(ornekler, text="Hızlı Örnekler:", font=F_KUCUK)
@@ -661,6 +738,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             btn = ttk.Button(ornekler, text=ad, style="Ornek.TButton",
                              command=lambda p=p, f=f: self._ornek_yukle(p, f))
             btn.pack(side=tk.LEFT, padx=(0, 6))
+        self._sunum_satiri_kur()
 
         cubuk = tk.Frame(ana)
         self._kaydet(cubuk, bg="bg")
@@ -726,12 +804,24 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         )
         # Ders slaytlarındaki "Giriş / Çıkış" tablosu; listenin üstünde sabit yükseklikte durur
         sbox_kutu, self._sbox_tuval = self._tuval_kutusu(s2)
+        uretim_bar = tk.Frame(s2)
+        self._kaydet(uretim_bar, bg="bg")
+        uretim_bar.pack(fill=tk.X, pady=(0, 8))
+        ttk.Button(uretim_bar, text="Atla", style="Ornek.TButton",
+                   command=self._sbox_anim_atla).pack(side=tk.RIGHT)
+        ttk.Button(uretim_bar, text="▶ S-kutusunu üret", style="Ornek.TButton",
+                   command=self._sbox_anim_baslat).pack(side=tk.RIGHT, padx=(0, 6))
+        self._uretim_var = tk.StringVar(kok, value=URETIM_IPUCU)
+        u_adim = tk.Label(uretim_bar, textvariable=self._uretim_var, font=F_KALIN, anchor=tk.W)
+        self._kaydet(u_adim, bg="bg", fg="mavi")
+        u_adim.pack(side=tk.LEFT, fill=tk.X, expand=True)
         sbox_kutu.pack(fill=tk.X, pady=(0, 8))
         self._sbox_tuval.configure(height=170)
         self._sbox_agac = self._agac_olustur(s2)
 
-        self._ddt_agac = self._matris_sekmesi(defter, "3. DDT", DDT_FORMUL)
-        self._lat_agac = self._matris_sekmesi(defter, "4. LAT", LAT_FORMUL)
+        self._defter = defter
+        self._matris_sekmesi(defter, "3. DDT", DDT_FORMUL)
+        self._matris_sekmesi(defter, "4. LAT", LAT_FORMUL)
         self._sema_sekmesi(kok, defter)
         self._son_analiz: AnalizSonuc | None = None
 
@@ -760,6 +850,9 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
     def _sbox_ders_ciz(self) -> None:
         """S-kutusunu ders notundaki tablo biçiminde çizer (küçükse yatay, büyükse 16'lı ızgara)."""
         t, r, sb = self._sbox_tuval, self._r, self._son_sbox
+        self._durdur("sbox")
+        self._uretim_var.set(URETIM_IPUCU)
+        self._dizi_yaz(len(self._sbox_hex))
         t.delete("all")
         if sb is None:
             return
@@ -768,7 +861,8 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         bas, hucre, cizgi = r["ders_bas"], r["ders_hucre"], r["ders_cizgi"]
         ifade = sb.ifade if len(sb.ifade) <= 40 else sb.ifade[:37] + "..."
         t.create_text(8, 14, anchor=tk.W, font=F_DERS_BAS, fill=r["metin"],
-                      text=f"{self._polinom_var.get().strip()}  indirgenemez polinomu ve  "
+                      text=f"{self._gf_polinom(self._son_cisim.polinom, 'x')}  "
+                           "indirgenemez polinomu ve  "
                            f"X → {ifade}  haritalama fonksiyonu ile üretilmiş S-kutusu")
         y0 = 34
         if n <= 16:
@@ -785,9 +879,12 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                               font=F_DERS_K if kalin else F_DERS, fill=r["metin"])
                 for i, d in enumerate(degerler):
                     x = 8 + etiket_g + i * sutun
-                    t.create_rectangle(x, yy, x + sutun, yy + satir_y, fill=hucre, outline=cizgi)
+                    cikis = k >= 2  # son iki satır S(x): üretim animasyonunda tek tek dolar
+                    t.create_rectangle(x, yy, x + sutun, yy + satir_y, fill=hucre, outline=cizgi,
+                                       tags=(f"k{i}", "kutu") if cikis else ())
                     t.create_text(x + sutun / 2, yy + satir_y / 2, text=d,
-                                  font=F_DERS_K if kalin else F_DERS, fill=r["metin"])
+                                  font=F_DERS_K if kalin else F_DERS, fill=r["metin"],
+                                  tags=(f"d{i}", "deger") if cikis else ())
             alt = y0 + 4 * satir_y
         else:
             # AES slaytındaki gibi: satır = yüksek basamak(lar), sütun = düşük 4 bit
@@ -808,18 +905,72 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                 for j in range(16):
                     x = sol + j * sutun
                     t.create_rectangle(x, yy, x + sutun, yy + satir_y, fill=hucre,
-                                       outline=cizgi)
+                                       outline=cizgi, tags=(f"k{16 * i + j}", "kutu"))
                     t.create_text(x + sutun / 2, yy + satir_y / 2,
                                   text=f"{tablo[16 * i + j]:0{h}x}", font=F_DERS,
-                                  fill=r["metin"])
+                                  fill=r["metin"], tags=(f"d{16 * i + j}", "deger"))
             alt = y0 + (n // 16 + 1) * satir_y
         bbox = t.bbox("all")
         t.configure(scrollregion=(0, 0, bbox[2] + 10, alt + 10), height=min(alt + 12, 300))
 
+    # --- S-kutusunun x = 0'dan başlayarak tek tek üretilmesi (ders notu 4. hafta) --------------
+    def _dizi_yaz(self, adet: int) -> None:
+        """S-kutusu dizisinin ilk adet elemanını üstteki kutuya yazar."""
+        self._dizi_var.set("[" + ", ".join(self._sbox_hex[:adet]) + "]" if self._sbox_hex else "")
+
+    def _sbox_anim_baslat(self) -> None:
+        self._sbox_ders_ciz()
+        if self._son_sbox is None:
+            return
+        self._sbox_tuval.itemconfigure("deger", state=tk.HIDDEN)
+        self._sbox_tuval.yview_moveto(0)
+        self._zamanla("sbox", 300, self._sbox_kare, 0)
+
+    def _sbox_anim_atla(self) -> None:
+        self._sbox_ders_ciz()
+        self._sbox_agac.selection_set(())
+
+    def _sbox_kare(self, x: int) -> None:
+        """x girişinin çıktısını tabloya yazar, hesabını gösterir ve sıradaki x'e geçer."""
+        t, r, sb = self._sbox_tuval, self._r, self._son_sbox
+        n = len(sb.tablo)
+        t.itemconfigure("kutu", fill=r["ders_hucre"])
+        if x >= n:
+            self._sbox_agac.selection_set(())
+            self._uretim_var.set(f"S-kutusu tamamlandı: {n} girişin hepsi hesaplandı"
+                                 f" ({'birebir' if sb.birebir else 'birebir değil'}).")
+            return
+        # Büyük S-kutularında bir karede birkaç giriş işlenir; toplam süre ~10 sn'yi aşmaz.
+        son = min(x + max(1, n // 256), n) - 1
+        for i in range(x, son + 1):
+            t.itemconfigure(f"d{i}", state=tk.NORMAL)
+        t.itemconfigure(f"k{son}", fill=r["secim"])
+        self._uretim_var.set(self._uretim_adimi(son))
+        self._dizi_yaz(son + 1)
+        satir = self._sbox_agac.get_children()[son]
+        self._sbox_agac.selection_set(satir)
+        self._sbox_agac.see(satir)
+        alt, boy = t.bbox(f"k{son}")[3], float(t.cget("scrollregion").split()[3])
+        if alt > t.canvasy(t.winfo_height()):
+            t.yview_moveto((alt + 8 - t.winfo_height()) / boy)
+        self._zamanla("sbox", max(40, 9000 // n), self._sbox_kare, son + 1)
+
+    def _uretim_adimi(self, x: int) -> str:
+        """x → S(x) hesabını yazar; tek üslü haritalamada α kuvvetleriyle ara adımları gösterir."""
+        sb, bilgi = self._son_sbox, self._son_bilgi
+        y, us, k = sb.tablo[x], _us_bul(sb.ifade), bilgi[x].kuvvet_indeksi
+        son = f"S({bilgi[x].hex}) = {bilgi[y].hex}"
+        if us is None or k is None:
+            return f"x = {bilgi[x].hex}   →   f(x) = {sb.ifade[:40]}   →   {son}"
+        kalan = k * us % (len(sb.tablo) - 1)
+        indirgeme = f" = α^{kalan}" if kalan != k * us else ""
+        return (f"x = {bilgi[x].hex} = α^{k}   →   (α^{k})^{us} = α^{k * us}{indirgeme}"
+                f"   →   {son}")
+
     # --- GF(2^m) elemanlarının α ile çarpılarak üretilmesi (ders notu 3. hafta) ---------------
     def _gf_durum_kur(self) -> None:
         """Animasyonu α^0 = 1 durumuna getirir; indirgeme polinomunu cisimden çıkarır."""
-        self._gf_anim_durdur()
+        self._durdur("gf")
         c = self._son_cisim
         if c is None:
             self._gf_durum = None
@@ -841,38 +992,30 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                     for k in range(v.bit_length() - 1, -1, -1) if v >> k & 1]
         return " + ".join(terimler) or "0"
 
-    def _gf_anim_durdur(self) -> None:
-        if getattr(self, "_gf_is", None):
-            try:
-                self._kok.after_cancel(self._gf_is)
-            except tk.TclError:
-                pass
-        self._gf_is = None
-
     def _gf_anim_baslat(self) -> None:
         self._gf_durum_kur()
         if self._gf_durum is not None:
             boyut = 1 << self._gf_durum["m"]
-            self._gf_is = self._kok.after(400, self._gf_adim, max(40, 3600 // boyut))
+            # Büyük cisimde bir karede birkaç kuvvet üretilir; yoksa GF(2^10) dakikalar sürer.
+            self._zamanla("gf", 400, self._gf_adim, max(40, 3600 // boyut),
+                          max(1, boyut // 64))
 
     def _gf_anim_atla(self) -> None:
         if self._gf_durum is None:
             return
-        self._gf_anim_durdur()
+        self._durdur("gf")
         while self._gf_durum is not None and not self._gf_durum["bitti"]:
             self._gf_tek_adim()
         self._gf_yeniden_ciz()
 
-    def _gf_adim(self, gecikme: int) -> None:
-        self._gf_tek_adim()
+    def _gf_adim(self, gecikme: int, tekrar: int) -> None:
+        for _ in range(tekrar):
+            self._gf_tek_adim()
         self._gf_yeniden_ciz()
         d = self._gf_durum
         if d is not None and not d["bitti"]:
             # İndirgeme adımı izlenebilsin diye taşma karesinde biraz beklenir
-            self._gf_is = self._kok.after(gecikme * (3 if d["tasma"] else 1), self._gf_adim,
-                                          gecikme)
-        else:
-            self._gf_is = None
+            self._zamanla("gf", gecikme * (3 if d["tasma"] else 1), self._gf_adim, gecikme, tekrar)
 
     def _gf_tek_adim(self) -> None:
         """Bir adım: α ile çarp (sola kaydır) ya da taşmışsa P(x) ile XOR'la."""
@@ -995,13 +1138,15 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         self._kaydet(g_lbl, bg="bg", fg="metin")
         g_lbl.pack(side=tk.LEFT)
         self._secim = ttk.Spinbox(bar, from_=0, to=15, width=6, textvariable=self._secili_var,
-                                  command=self._sema_ciz, font=F_KOD)
+                                  command=self._sema_oynat, font=F_KOD)
         self._secim.pack(side=tk.LEFT, padx=(6, 12))
-        self._secim.bind("<Return>", lambda _e: self._sema_ciz())
+        self._secim.bind("<Return>", lambda _e: self._sema_oynat())
+        ttk.Button(bar, text="▶ Oynat", style="Ornek.TButton", command=self._sema_oynat).pack(
+            side=tk.LEFT, padx=(0, 12))
         acik = tk.Label(
             bar,
-            text="Bir giriş seçin ya da alttaki listeden bir girişe tıklayın; "
-                 "o girişin S-kutusundan geçip hangi çıkışa gittiği mavi ile gösterilir.",
+            text="Bir giriş seçin ya da alttaki listeden tıklayın; bitlerin S-kutusundan "
+                 "geçip çıkışa gidişi gösterilir.",
             font=F_KUCUK,
         )
         self._kaydet(acik, bg="bg", fg="ikincil")
@@ -1020,12 +1165,53 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
 
     def _giris_sec(self, x: int) -> None:
         self._secili_var.set(x)
+        self._sema_oynat()
+
+    def _sema_oynat(self) -> None:
+        """Seçili girişin bitlerini kutudan geçirip çıkışa taşır; çıkış en sonda görünür."""
         self._sema_ciz()
+        if self._sema_geo is not None:
+            self._tuval.itemconfigure("cikis", state=tk.HIDDEN)
+            self._jeton_ciz(self._sema_geo["gx"], self._sema_geo["x"])
+            self._zamanla("sema", 250, self._sema_kare, 1)
+
+    def _jeton_ciz(self, sol: float, deger: int) -> None:
+        """Yolda ilerleyen bit kutucuklarını verilen sütuna dizer."""
+        t, r, g = self._tuval, self._r, self._sema_geo
+        for i, yy in enumerate(g["ys"]):
+            bir = deger >> (len(g["ys"]) - 1 - i) & 1
+            t.create_oval(sol + 2, yy + 2, sol + g["kare"] - 2, yy + g["kare"] - 2,
+                          fill=r["mavi"] if bir else r["bg"], outline=r["vurgu"], width=2,
+                          tags=("jeton",))
+            t.create_text(sol + g["kare"] / 2, yy + g["kare"] / 2, text=str(bir), font=F_KALIN,
+                          fill=r["beyaz"] if bir else r["mavi"], tags=("jeton",))
+
+    def _sema_kare(self, i: int) -> None:
+        """Canlı şemanın i. karesi: girişten kutuya, kutuda bekleme, kutudan çıkışa."""
+        t, g = self._tuval, self._sema_geo
+        cikista = SEMA_YOL + SEMA_KUTU
+        if i <= SEMA_YOL:
+            t.move("jeton", (g["kx0"] - g["kare"] - g["gx"]) / SEMA_YOL, 0)
+        elif i == SEMA_YOL + 1:  # bitler kutuda: S(x) uygulanıyor
+            t.delete("jeton")
+            t.itemconfigure("kutu", outline=self._r["vurgu"], width=4)
+        elif i == cikista:
+            t.itemconfigure("kutu", outline=self._r["mavi"], width=2)
+            self._jeton_ciz(g["kx1"], g["y"])
+        elif cikista < i <= cikista + SEMA_YOL:
+            t.move("jeton", (g["cx"] - g["kx1"]) / SEMA_YOL, 0)
+        elif i > cikista + SEMA_YOL:
+            t.delete("jeton")
+            t.itemconfigure("cikis", state=tk.NORMAL)
+            return
+        self._zamanla("sema", SEMA_KARE_MS, self._sema_kare, i + 1)
 
     def _sema_ciz(self) -> None:
         """Üstte seçili girişin bit düzeyinde yolunu, altta tüm x → S(x) eşlemesini çizer."""
         r = self._r
         t, sb, bilgi = self._tuval, self._son_sbox, self._son_bilgi
+        self._durdur("sema")
+        self._sema_geo = None
         t.delete("all")
         if sb is None:
             return
@@ -1034,6 +1220,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             x = int(self._secili_var.get()) % n
         except (tk.TclError, ValueError):
             x = 0
+        self._secili_var.set(x)  # kutudaki sayı her zaman çizilen girişle aynı kalsın
         y = tablo[x]
         w = max(t.winfo_width(), 760)
         orta = w / 2
@@ -1045,21 +1232,25 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         ky1 = ky0 + max(yuk, 96)
         bit_y0 = ky0 + (ky1 - ky0 - yuk) / 2
         gx, cx = kx0 - 170, kx1 + 146
+        self._sema_geo = {"gx": gx, "cx": cx, "kx0": kx0, "kx1": kx1, "kare": kare, "x": x, "y": y,
+                          "ys": [bit_y0 + i * (kare + ara) for i in range(m)]}
         t.create_text(gx + kare / 2, ky0 - 26, text="GİRİŞ  x", font=F_KALIN, fill=r["metin"])
         t.create_text(cx + kare / 2, ky0 - 26, text="ÇIKIŞ  S(x)", font=F_KALIN, fill=r["metin"])
-        t.create_rectangle(kx0, ky0, kx1, ky1, fill=r["kart"], outline=r["mavi"], width=2)
+        t.create_rectangle(kx0, ky0, kx1, ky1, fill=r["kart"], outline=r["mavi"], width=2,
+                           tags=("kutu",))
         t.create_text(orta, (ky0 + ky1) / 2 - 14, text="S-KUTUSU", font=F_BAS, fill=r["mavi"])
-        t.create_text(orta, (ky0 + ky1) / 2 + 12, text=f"S(x) = {sb.ifade}",
+        t.create_text(orta, (ky0 + ky1) / 2 + 12, width=240,
+                      text=f"S(x) = {sb.ifade if len(sb.ifade) <= 50 else sb.ifade[:47] + '...'}",
                       font=F_KOD, fill=r["metin"])
         for i in range(m):
             bit = m - 1 - i
             yy = bit_y0 + i * (kare + ara)
-            for sol, deger in ((gx, x), (cx, y)):
+            for sol, deger, etiket in ((gx, x, ()), (cx, y, ("cikis",))):
                 bir = deger >> bit & 1
                 t.create_rectangle(sol, yy, sol + kare, yy + kare, outline=r["mavi"],
-                                   fill=r["mavi"] if bir else r["bg"])
+                                   fill=r["mavi"] if bir else r["bg"], tags=etiket)
                 t.create_text(sol + kare / 2, yy + kare / 2, text=str(bir), font=F_KALIN,
-                              fill=r["beyaz"] if bir else r["mavi"])
+                              fill=r["beyaz"] if bir else r["mavi"], tags=etiket)
             t.create_text(gx - 8, yy + kare / 2, text=f"b{bit}", anchor=tk.E,
                           font=F_KUCUK, fill=r["ikincil"])
             t.create_text(cx + kare + 8, yy + kare / 2, text=f"b{bit}", anchor=tk.W,
@@ -1072,8 +1263,8 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         t.create_text(gx + kare / 2, alt, text=f"{bilgi[x].hex}  =  {x}", font=F_KOD,
                       fill=r["metin"])
         t.create_text(cx + kare / 2, alt, text=f"{bilgi[y].hex}  =  {y}", font=F_KOD,
-                      fill=r["metin"])
-        t.create_text(orta, alt + 28, font=F_DEG, fill=r["mavi"],
+                      fill=r["metin"], tags=("cikis",))
+        t.create_text(orta, alt + 28, font=F_DEG, fill=r["mavi"], tags=("cikis",),
                       text=f"S({bilgi[x].hex}) = {bilgi[y].hex}     "
                            f"({bilgi[x].ikili}  →  {bilgi[y].ikili})")
 
@@ -1102,7 +1293,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                 t.create_line(lx + yari, y0 + i * sat, rx - yari, y0 + tablo[i] * sat,
                               fill=r["cizgi"], arrow=tk.LAST)
         t.create_line(lx + yari, y0 + x * sat, rx - yari, y0 + y * sat, fill=r["mavi"],
-                      width=3, arrow=tk.LAST)
+                      width=3, arrow=tk.LAST, tags=("cikis",))
         for i in range(n):
             yy = y0 + i * sat
             etiket = f"{bilgi[i].hex}  {bilgi[i].ikili}"
@@ -1131,26 +1322,126 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                                "gri çıkışlara hiçbir giriş gitmiyor.")
         t.configure(scrollregion=(0, 0, w, t.bbox("all")[3] + 20))
 
+    # --- Sunum modu: dört adımı sırayla açar ve animasyonlarını oynatır -------------------------
+    def _sunum_satiri_kur(self) -> None:
+        """Sunum boyunca 'Hızlı Örnekler' satırının yerini alan anlatım ve düğmeler."""
+        self._sunum_satir = tk.Frame(self._ust_kart)
+        self._kaydet(self._sunum_satir, bg="kart")
+        self._sunum_var = tk.StringVar(self._kok)
+        for metin, komut in (("Bitir", self._sunum_bitir), ("Sonraki", self._sunum_ilerle)):
+            ttk.Button(self._sunum_satir, text=metin, style="Ornek.TButton", command=komut).pack(
+                side=tk.RIGHT, padx=(6, 0))
+        self._duraklat_btn = ttk.Button(self._sunum_satir, text="Duraklat", width=9,
+                                        style="Ornek.TButton", command=self._sunum_duraklat)
+        self._duraklat_btn.pack(side=tk.RIGHT, padx=(6, 0))
+        lbl = tk.Label(self._sunum_satir, textvariable=self._sunum_var, font=F_KALIN, anchor=tk.W)
+        self._kaydet(lbl, bg="kart", fg="mavi")
+        lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+    def _sunum_adimlari(self) -> tuple[tuple[str, int, str, Callable, Callable], ...]:
+        """(animasyon adı, sekme, anlatım, başlat, sonuca atla) beşlileri."""
+        c, sb = self._son_cisim, self._son_sbox
+        return (
+            ("gf", 0, f"1/4  Cisim: {self._gf_durum['ad']} kuvvetleriyle GF(2^{c.m}) elemanları "
+                      "üretiliyor", self._gf_anim_baslat, self._gf_anim_atla),
+            ("sbox", 1, f"2/4  S-kutusu: her x için S(x) = {sb.ifade[:30]} hesaplanıyor",
+             self._sbox_anim_baslat, self._sbox_anim_atla),
+            ("ddt", 2, "3/4  DDT: seçili giriş farkı kaç kez seçili çıkış farkını veriyor?",
+             lambda: self._aciklama_yaz("ddt", True), lambda: self._aciklama_yaz("ddt")),
+            ("lat", 3, "4/4  LAT: maskelenmiş giriş ve çıkış kaç kez eşit oluyor?",
+             lambda: self._aciklama_yaz("lat", True), lambda: self._aciklama_yaz("lat")),
+        )
+
+    def _sunum_baslat(self) -> None:
+        self._guncelle()  # kutulara yazılıp henüz hesaplanmamış giriş varsa sunum onu kullanır
+        if self._son_cisim is None:
+            return
+        self._ornek_satir.pack_forget()
+        self._sunum_satir.pack(fill=tk.X, pady=(10, 0))
+        self._sunum_no = -1
+        self._sunum_ilerle()
+
+    def _sunum_ilerle(self) -> None:
+        """Süren adımı sonucuna atlatır, sıradaki sekmeyi açıp animasyonunu başlatır."""
+        self._duraklat_ayarla(False)
+        adimlar = self._sunum_adimlari()
+        if self._sunum_no >= len(adimlar):
+            return
+        if self._sunum_no >= 0:
+            adimlar[self._sunum_no][4]()
+        self._sunum_no += 1
+        if self._sunum_no == len(adimlar):
+            self._durdur("sunum")
+            a = self._son_analiz
+            self._sunum_var.set(f"Sonuç: δ = {a.max_ddt},  maks |LAT| = {a.max_lat},  "
+                                f"NLM = {a.dogrusalsizlik}")
+            return
+        _, sekme, anlatim, baslat, _ = adimlar[self._sunum_no]
+        self._defter.select(sekme)
+        self._sunum_var.set(anlatim)
+        baslat()
+        self._zamanla("sunum", 100, self._sunum_izle, 0)
+
+    def _sunum_izle(self, bekleme: int) -> None:
+        """Adımın animasyonu bitince kısa bir süre bekleyip sonrakine geçer."""
+        if self._sunum_adimlari()[self._sunum_no][0] in self._isler:
+            bekleme = 0
+        elif bekleme >= SUNUM_BEKLE:
+            self._sunum_ilerle()
+            return
+        self._zamanla("sunum", 100, self._sunum_izle, bekleme + 1)
+
+    def _duraklat_ayarla(self, durum: bool) -> None:
+        self._duraklatildi = durum
+        self._duraklat_btn.configure(text="Devam" if durum else "Duraklat")
+
+    def _sunum_duraklat(self) -> None:
+        self._duraklat_ayarla(not self._duraklatildi)
+
+    def _sunum_bitir(self) -> None:
+        """Sunumu kapatır; yarım kalan adımı sonucuna getirip örnek düğmelerini geri koyar."""
+        if self._sunum_no is None:
+            return
+        self._durdur("sunum")
+        self._duraklat_ayarla(False)
+        adimlar = self._sunum_adimlari()
+        if self._sunum_no < len(adimlar):
+            adimlar[self._sunum_no][4]()
+        self._sunum_no = None
+        self._sunum_satir.pack_forget()
+        self._ornek_satir.pack(fill=tk.X, pady=(10, 0))
+
     def _guncelle(self) -> None:
+        """Hesaplar ve gösterir; uzun hesapta düğmede 'Hesaplanıyor…' yazar."""
+        self._sunum_bitir()
+        self._hesap_btn.configure(text="Hesaplanıyor…")
+        self._kok.configure(cursor="watch")
+        self._kok.update_idletasks()
+        try:
+            self._hesapla_ve_goster()
+        finally:
+            self._hesap_btn.configure(text="Hesapla")
+            self._kok.configure(cursor="")
+
+    def _hesapla_ve_goster(self) -> None:
         try:
             cisim, elemanlar, sbox, analiz = self._hesapla(
                 self._polinom_var.get(), self._ifade_var.get(), self._sira_var.get()
             )
         except ValueError as hata:
-            self._uyari_var.set(str(hata))
+            mesaj = str(hata)
+            self._uyari_var.set(mesaj if len(mesaj) <= 140 else mesaj[:137] + "...")
             if not self._uyari_serit.winfo_ismapped():
                 self._uyari_serit.pack(fill=tk.X, pady=(0, 8), before=self._ust_kart)
             self._son_cisim = None
             self._gf_durum_kur()
-            self._dizi_var.set("")
-            for is_ in self._kart_isleri:
-                self._kok.after_cancel(is_)
-            self._kart_isleri = []
+            self._sbox_hex = []
+            self._durdur("kart")
             for v in self._kart_vars:
                 v.set("-")
             self._birebir_durum = "notr"
             self._birebir_kart_yenile()
-            for agac in (self._gf_agac, self._sbox_agac, self._ddt_agac, self._lat_agac):
+            for agac in self._agaclar:
                 _tablo_doldur(agac, [], [])
             self._son_sbox, self._son_analiz = None, None
             self._sema_ciz()
@@ -1180,7 +1471,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
 
         bilgi = {e.ondalik: e for e in elemanlar}
         self._gf_doldur(elemanlar)
-        self._dizi_var.set("[" + ", ".join(bilgi[v].hex for v in sbox.tablo) + "]")
+        self._sbox_hex = [bilgi[v].hex for v in sbox.tablo]
         sbox_satir = [
             (x, bilgi[x].ikili, bilgi[x].hex, sx, bilgi[sx].ikili, bilgi[sx].hex)
             for x, sx in enumerate(sbox.tablo)
@@ -1188,13 +1479,6 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         _tablo_doldur(self._sbox_agac, SBOX_BASLIK, sbox_satir)
 
         n = len(analiz.ddt)
-        hx = [bilgi[j].hex for j in range(n)]
-        gen = 52 if n <= 16 else 44
-        _tablo_doldur(self._ddt_agac, ["Δx \\ Δy", *hx],
-                      [(bilgi[i].hex, *r) for i, r in enumerate(analiz.ddt)], gen)
-        _tablo_doldur(self._lat_agac, ["a \\ b", *hx],
-                      [(bilgi[i].hex, *r) for i, r in enumerate(analiz.lat)], gen)
-
         self._son_sbox, self._son_bilgi = sbox, bilgi
         self._secim.configure(to=n - 1)
         self._sema_ciz()
@@ -1202,9 +1486,10 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         self._son_analiz = analiz
         for tur in ("ddt", "lat"):
             u = self._matris_ui[tur]
+            u["dolu"] = False
             if n > DERS_SINIR and u["gorunum"].get() == "ders":
                 u["gorunum"].set("isi")  # büyük tablo slayt biçimine sığmaz
-                self._gorunum_degisti(tur)
+            self._gorunum_degisti(tur)
             u["secili"] = self._varsayilan_hucre(tur)
             self._isi_ciz(tur)
             self._ders_ciz(tur)
@@ -1214,13 +1499,6 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
 
     def _kartlari_say(self, analiz: AnalizSonuc, enfazla: int, oran: str) -> None:
         """δ, |LAT| ve NLM değerlerini 0'dan sayarak yazar (son karede kesin değer)."""
-        for is_ in self._kart_isleri:
-            try:
-                self._kok.after_cancel(is_)
-            except tk.TclError:
-                pass
-        self._kart_isleri = []
-
         def kare(i: int) -> None:
             f = i / SAYMA_KARE
             self._kart_vars[2].set(f"δ = {round(analiz.max_ddt * f)}")
@@ -1228,11 +1506,12 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                 f"|LAT| = {round(analiz.max_lat * f)} • NLM = "
                 f"{round(analiz.dogrusalsizlik * f)}/{enfazla}{oran if i == SAYMA_KARE else ''}"
             )
+            if i < SAYMA_KARE:
+                self._zamanla("kart", 25, kare, i + 1)
 
         # Kesin değer hemen yazılır; olay döngüsü çalışınca kareler 0'dan tekrar sayar.
         kare(SAYMA_KARE)
-        for i in range(SAYMA_KARE + 1):
-            self._kart_isleri.append(self._kok.after(25 * i, kare, i))
+        self._zamanla("kart", 1, kare, 0)
 
     def _birebir_kart_yenile(self) -> None:
         r = self._r

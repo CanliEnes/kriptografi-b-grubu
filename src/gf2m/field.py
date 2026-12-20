@@ -153,6 +153,9 @@ class GF2m(SonluCisimBase):
         taban &= self.boyut - 1
         if us < 0:
             return self.us(self.ters(taban), -us)
+        if self.uretec and us >= self.boyut:
+            # Cisimde a^(2^m - 1) = 1: binlerce haneli üs küçülür; 0 tabanı için üs pozitif kalır.
+            us = us % (self.boyut - 1) or self.boyut - 1
         sonuc = 1
         while us:  # kare-al-ve-çarp
             if us & 1:

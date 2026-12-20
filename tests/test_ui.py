@@ -1,6 +1,9 @@
 """[GRUP 3] Problem 4 (Arayüz) birim testleri (pencere açmadan _hesapla ve kontrat doğrulaması)."""
 
+import re
 import sys
+import time
+import tkinter as tk
 import unittest
 
 from src.contracts import (
@@ -12,7 +15,10 @@ from src.contracts import (
     SonluCisimBase,
     UygulamaArayuzuBase,
 )
+from src.gf2m import GF2m
+from src.sbox import Kriptanaliz, SKutusuUretici
 from src.ui import UygulamaArayuzu
+from src.ui.window import _us_bul
 
 ORNEK_SBOX_4BIT = [0, 1, 9, 14, 13, 11, 7, 6, 15, 2, 12, 5, 10, 4, 3, 8]
 
@@ -146,6 +152,12 @@ class TestUI(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.ui._hesapla(polinom, ifade)
 
+    def test_us_bul(self) -> None:
+        for ifade, us in [("x", 1), ("x^-1", -1), ("x ^ 7", 7), ("x**3", 3), ("x^(-2)", -2),
+                          ("ters(x)", -1), ("x^3 + x", None), ("2x^3", None), ("(x+1)^2", None)]:
+            with self.subTest(ifade=ifade):
+                self.assertEqual(_us_bul(ifade), us)
+
     def test_buyuk_cisim_reddedilir(self) -> None:
         # m = 16'da DDT/LAT 65536×65536 olur ve arayüz donar; sınır MAKS_M = 10.
         class _SahteBuyuk(_SahteGF16):
@@ -158,7 +170,6 @@ class TestUI(unittest.TestCase):
             ui._hesapla("x^11 + x^2 + 1", "x^-1")
 
     def test_koyu_tema_ve_sim_efekti(self) -> None:
-        import tkinter as tk
         try:
             kok = tk.Tk()
         except tk.TclError as hata:
@@ -183,9 +194,9 @@ class TestUI(unittest.TestCase):
         # Animasyonlar: hücre hesabı, GF α kuvvetleri, sayarak gelen kart (olay döngüsü
         # çalışmadan da son değer hemen yazılır)
         self.ui._hucre_sec("ddt", 1, 1, animasyon=True)
-        self.assertIsNotNone(self.ui._matris_ui["ddt"]["is"])
+        self.assertIn("ddt", self.ui._isler)
         self.ui._aciklama_yaz("ddt")
-        self.assertIsNone(self.ui._matris_ui["ddt"]["is"])
+        self.assertNotIn("ddt", self.ui._isler)
         self.ui._gf_anim_atla()
         self.assertTrue(self.ui._gf_durum["bitti"])
         self.assertTrue(self.ui._kart_vars[2].get().startswith("δ = "))
@@ -196,6 +207,154 @@ class TestUI(unittest.TestCase):
         self.ui._tema_degistir()
         self.assertEqual(self.ui._tema, "acik")
         self.assertEqual(kok.cget("bg"), "#FFFFFF")
+
+
+class TestGercekArayuz(unittest.TestCase):
+    """Üç grubun gerçek sınıflarıyla, gizli pencerede uçtan uca testler."""
+
+    def setUp(self) -> None:
+        try:
+            self.kok = tk.Tk()
+        except tk.TclError as hata:
+            self.skipTest(f"Tkinter ekran bağlamı yok: {hata}")
+        self.kok.withdraw()
+        self.addCleanup(self.kok.destroy)
+        # Animasyonlar gerçek süreleriyle dakikalar sürer; testte her kare 1 ms'de gelir.
+        gercek_after = self.kok.after
+        self.kok.after = lambda _ms, fonk: gercek_after(1, fonk)
+        self.hatalar: list[object] = []
+        self.kok.report_callback_exception = lambda *hata: self.hatalar.append(hata)
+        self.ui = UygulamaArayuzu(GF2m, SKutusuUretici(), Kriptanaliz())
+        self.ui._arayuz_kur(self.kok)
+        self.ui._guncelle()
+
+    def tearDown(self) -> None:
+        self.assertEqual(self.hatalar, [])
+
+    def _bekle(self, kosul, saniye: float = 10) -> None:
+        """Koşul sağlanana kadar olay döngüsünü çevirir."""
+        son = time.monotonic() + saniye
+        while time.monotonic() < son:
+            if kosul():
+                return
+            self.kok.update()
+            self.kok.tk.call("after", 1)
+        self.fail("Animasyon beklenen duruma gelmedi")
+
+    def test_uretim_adimi_kuvvetleri_dogru(self) -> None:
+        # Ekranda yazan son α kuvveti, S(x) değerinin gerçek kuvveti olmalı.
+        for polinom in ["x^3 + x + 1", "x^4 + x + 1", "x^4 + x^3 + x^2 + x + 1"]:
+            for ifade in ["x", "x^-1", "x^7", "x^0", "x^-20", "ters(x)"]:
+                self.ui._ornek_yukle(polinom, ifade)
+                kuvvetler = self.ui._son_cisim.elemanlar("kuvvet")[1:]
+                for x in range(1, self.ui._son_cisim.boyut):
+                    with self.subTest(polinom=polinom, ifade=ifade, x=x):
+                        k = int(re.findall(r"α\^(-?\d+)", self.ui._uretim_adimi(x))[-1])
+                        self.assertEqual(kuvvetler[k], self.ui._son_sbox.tablo[x])
+
+    def test_sbox_uretimi_hucre_hucre_dolar(self) -> None:
+        t = self.ui._sbox_tuval
+        tam = self.ui._dizi_var.get()
+        self.ui._sbox_anim_baslat()
+        self.assertEqual({t.itemcget(i, "state") for i in t.find_withtag("deger")}, {"hidden"})
+        for x in range(5):
+            self.ui._sbox_kare(x)
+        self.assertEqual(self.ui._dizi_var.get().count("0x"), 5)
+        self.assertNotIn("hidden", [t.itemcget(i, "state") for i in t.find_withtag("d4")])
+        self.assertIn("hidden", [t.itemcget(i, "state") for i in t.find_withtag("d5")])
+        self._bekle(lambda: "sbox" not in self.ui._isler)
+        self.assertEqual(self.ui._dizi_var.get(), tam)
+        self.assertIn("birebir", self.ui._uretim_var.get())
+
+    def test_canli_sema(self) -> None:
+        t = self.ui._tuval
+        self.ui._giris_sec(2)
+        self.assertEqual({t.itemcget(i, "state") for i in t.find_withtag("cikis")}, {"hidden"})
+        self.assertEqual(len(t.find_withtag("jeton")), 8)
+        self._bekle(lambda: "sema" not in self.ui._isler)
+        self.assertEqual({t.itemcget(i, "state") for i in t.find_withtag("cikis")}, {"normal"})
+        self.assertEqual(len(t.find_withtag("jeton")), 0)
+        # Aralık dışı giriş, çizilen girişle aynı sayıya düzeltilir.
+        self.ui._giris_sec(99)
+        self.assertEqual(self.ui._secili_var.get(), 99 % 16)
+
+    def test_sunum_bastan_sona(self) -> None:
+        sekmeler = []
+        self.ui._defter.bind("<<NotebookTabChanged>>", lambda _e: sekmeler.append(
+            self.ui._defter.index("current")))
+        self.ui._sunum_baslat()
+        self._bekle(lambda: self.ui._sunum_no == 1)
+        self.ui._sunum_duraklat()
+        for _ in range(150):
+            self.kok.update()
+            self.kok.tk.call("after", 1)
+        duran = self.ui._dizi_var.get()
+        for _ in range(150):
+            self.kok.update()
+            self.kok.tk.call("after", 1)
+        self.assertEqual((self.ui._sunum_no, self.ui._dizi_var.get()), (1, duran))
+        self.ui._sunum_duraklat()
+        self._bekle(lambda: self.ui._sunum_var.get().startswith("Sonuç"))
+        self.assertEqual(self.ui._sunum_var.get(), "Sonuç: δ = 4,  maks |LAT| = 4,  NLM = 4")
+        self.assertEqual(self.ui._defter.index("current"), 3)
+        self.ui._sunum_ilerle()  # sonuçtan sonra 'Sonraki' bir şey bozmaz
+        self.ui._sunum_bitir()
+        self.assertEqual(self.ui._ornek_satir.winfo_manager(), "pack")
+        self.assertEqual(self.ui._sunum_satir.winfo_manager(), "")
+
+    def test_sunum_atlama_ve_yarida_hesaplama(self) -> None:
+        self.ui._sunum_baslat()
+        for no in range(1, 5):
+            self.ui._sunum_ilerle()
+            self.assertEqual(self.ui._sunum_no, no)
+        self.assertNotIn("sunum", self.ui._isler)
+        self.ui._sunum_baslat()
+        self.ui._sunum_duraklat()
+        self.ui._ornek_yukle("x^4 + 1", "x^-1")  # sunum sürerken hatalı giriş
+        self.assertIsNone(self.ui._sunum_no)
+        self.assertFalse(self.ui._duraklatildi)
+        self.assertTrue(self.ui._uyari_var.get().startswith("Polinom indirgenebilir"))
+        self.assertEqual(self.ui._dizi_var.get(), "")
+        self.ui._sunum_baslat()  # hatalı girişle sunum başlamaz
+        self.assertIsNone(self.ui._sunum_no)
+        for baslat in (self.ui._sbox_anim_baslat, self.ui._sbox_anim_atla, self.ui._sema_oynat,
+                       self.ui._gf_anim_baslat, self.ui._gf_anim_atla):
+            baslat()
+        self.kok.update()
+
+    def test_aes_isi_haritasi_tek_resim(self) -> None:
+        self.ui._ornek_yukle("x^8 + x^4 + x^3 + x + 1", "x^-1")
+        for tur in ("ddt", "lat"):
+            u = self.ui._matris_ui[tur]
+            self.assertEqual(u["gorunum"].get(), "isi")
+            self.assertLess(len(u["tuval"].find_all()), 10)
+            matris = getattr(self.ui._son_analiz, tur)
+            # Aynı değer aynı renkte, farklı değer farklı renkte; satır/sütun yer değiştirmemiş.
+            renk = {}
+            for a, b in [(0, 0), (1, 0), (0, 1), (1, 2), (2, 1), (5, 77), (77, 5), (255, 254)]:
+                piksel = u["resim"].get(b * u["hucre"] + 1, a * u["hucre"] + 1)
+                self.assertEqual(renk.setdefault(matris[a][b], piksel), piksel)
+
+    def test_hesap_paneli_satirlari_kesilmez(self) -> None:
+        for polinom in ["x^4 + x + 1", "x^8 + x^4 + x^3 + x + 1", "x^10 + x^3 + 1"]:
+            self.ui._ornek_yukle(polinom, "x^-1")
+            for tur in ("ddt", "lat"):
+                metin = self.ui._matris_ui[tur]["metin"]
+                satirlar = metin.get("1.0", tk.END).splitlines()[3:]
+                self.assertLessEqual(max(map(len, satirlar)), int(metin.cget("width")))
+
+    def test_liste_gorunumu_acilinca_dolar(self) -> None:
+        u = self.ui._matris_ui["lat"]
+        self.assertEqual(len(u["agac"].get_children()), 0)
+        u["gorunum"].set("tablo")
+        self.ui._gorunum_degisti("lat")
+        self.assertEqual(len(u["agac"].get_children()), 16)
+        self.ui._ornek_yukle("x^3 + x + 1", "x^-1")  # açıkken yeni hesap listeyi yeniler
+        self.assertEqual(len(u["agac"].get_children()), 8)
+
+    def test_uzun_hata_mesaji_kisaltilir(self) -> None:
+        self.ui._ornek_yukle("x^4 + y" * 100, "x")
+        self.assertLessEqual(len(self.ui._uyari_var.get()), 140)
 
 
 if __name__ == "__main__":

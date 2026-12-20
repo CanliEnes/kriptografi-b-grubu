@@ -88,6 +88,12 @@ class TestGF2m(unittest.TestCase):
         self.assertEqual(gf.us(2, 0), 1)
         self.assertEqual(gf.us(5, -1), gf.ters(5))
         self.assertEqual(gf.us(0, -1), 0)         # ters(0) = 0 -> 0
+        for a in range(16):
+            beklenen = 1
+            for us in range(50):  # büyük üsler tekrarlı çarpmayla aynı sonucu vermeli
+                self.assertEqual(gf.us(a, us), beklenen)
+                beklenen = gf.carp(beklenen, a)
+        self.assertEqual(gf.us(2, 15 * 10**4000 + 4), 3)
 
     def test_gf2_3_tersler(self) -> None:
         # AGENTS 7.1: x^3 + x + 1 altında tüm tersler.
