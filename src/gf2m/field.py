@@ -2,7 +2,7 @@
 [GRUP 1 — Problem 1] Girilen indirgenemez polinom altında GF(2^m) eleman üretimi.
 
 Sorumluluklar:
-  1. Polinom girişini ("x^4 + x + 1", "10011", "0x13", int) bit maskesine çevirme.
+  1. Polinom girişini ("x^4 + x + 1", "10011", "0b10011", "0x13", int) bit maskesine çevirme.
   2. Polinomun GF(2)[x] üzerinde indirgenemez olduğunu doğrulama.
   3. GF(2^m) sonlu cisminin 2^m elemanını (hem polinom/bit hem α^k sırasıyla) üretme.
   4. Grup 2'nin S-kutusu üretimi için temel cisim aritmetiğini (topla, carp, us, ters) sağlama.
@@ -14,16 +14,16 @@ from src.contracts import GFElemanBilgi, SonluCisimBase
 
 
 def polinom_ayristir(polinom: str | int) -> int:
-    """Polinom metnini ('x^4 + x + 1', '10011', '0x13') veya tamsayıyı bit maskesine çevirir."""
+    """Polinom metnini ('x^4 + x + 1', '0b10011', '0x13') veya tamsayıyı bit maskesine çevirir."""
     if isinstance(polinom, int):
         # int girdi doğrudan bit maskesidir; negatif değer bir polinoma karşılık gelmez.
         if polinom < 0:
             raise ValueError(f"Geçersiz polinom: '{polinom}'")
         return polinom
     metin = polinom.replace(" ", "").lower()
-    if metin.startswith("0x"):
+    if metin.startswith(("0x", "0b")):
         try:
-            return int(metin, 16)
+            return int(metin, 0)  # taban önekten okunur: 0x -> 16, 0b -> 2
         except ValueError:
             # int() kendi İngilizce mesajını atar; biz ortak Türkçe kalıbı veririz.
             raise ValueError(f"Geçersiz polinom: '{polinom}'") from None
@@ -38,7 +38,7 @@ def polinom_ayristir(polinom: str | int) -> int:
             deger ^= 0b10
         elif re.fullmatch(r"x\^\d+", terim):
             deger ^= 1 << int(terim[2:])
-        else:
+        elif terim != "0":  # "0" terimi toplamı değiştirmez
             raise ValueError(f"Geçersiz polinom: '{polinom}'")
     return deger
 
@@ -87,7 +87,7 @@ class GF2m(SonluCisimBase):
         if not 2 <= self.m <= 16:
             raise ValueError(f"Desteklenmeyen derece (2..16 bekleniyor): '{polinom}'")
         if kontrol and not indirgenemez_mi(self.polinom):
-            raise ValueError(f"Polinom indirgenemez: '{polinom}'")
+            raise ValueError(f"Polinom indirgenebilir, indirgenemez olmalı: '{polinom}'")
         self.boyut = 1 << self.m
         # Üreteç kuralı: x (=2) tüm sıfırdışı elemanları üretiyorsa ilkel polinomdur.
         self.ilkel_mi = self._mertebe(0b10) == self.boyut - 1

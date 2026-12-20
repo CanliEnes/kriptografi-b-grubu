@@ -24,13 +24,18 @@ class TestPolinom(unittest.TestCase):
         self.assertEqual(polinom_ayristir("0x13"), 0b10011)
         self.assertEqual(polinom_ayristir(19), 0b10011)
 
+    def test_ikili_onek_ve_sifir_terimi(self) -> None:
+        for metin in ["0b10011", "0B10011", "x^4 + x + 1 + 0", "0 + x^4 + x + 1"]:
+            with self.subTest(metin=metin):
+                self.assertEqual(polinom_ayristir(metin), 0b10011)
+
     def test_metne_cevir(self) -> None:
         self.assertEqual(polinom_metne_cevir(0b1011), "x^3 + x + 1")
         self.assertEqual(polinom_metne_cevir(0b10011), "x^4 + x + 1")
         self.assertEqual(polinom_metne_cevir(0), "0")
 
     def test_gecersiz_girdi_valueerror(self) -> None:
-        for kotu in ["", "x^", "y + 1", "0xZZ", "12", -3]:
+        for kotu in ["", "x^", "y + 1", "0xZZ", "0b", "0b12", "x^4 +", "12", -3]:
             with self.assertRaises(ValueError):
                 polinom_ayristir(kotu)
 
@@ -105,7 +110,8 @@ class TestGF2m(unittest.TestCase):
         self.assertEqual(aes.eleman_tablosu()[11].hex, "0x0B")
 
     def test_indirgenemezlik_kontrolu(self) -> None:
-        with self.assertRaises(ValueError):
+        # Mesaj polinomun indirgenebilir olduğunu söylemeli, tersini değil.
+        with self.assertRaisesRegex(ValueError, "^Polinom indirgenebilir"):
             GF2m("x^4 + 1")
         # kontrol=False indirgenemezlik kontrolünü atlar; geçerli polinomla sorunsuz kurulur.
         gf = GF2m("x^4 + x + 1", kontrol=False)
