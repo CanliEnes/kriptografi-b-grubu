@@ -54,7 +54,8 @@ kriptografi/
 │   ├── gf2m/field.py      # [GRUP 1] GF2m, polinom_ayristir, polinom_metne_cevir, indirgenemez_mi
 │   ├── sbox/generator.py  # [GRUP 2] SKutusuUretici
 │   ├── sbox/analysis.py   # [GRUP 2] Kriptanaliz (DDT, LAT, özet)
-│   └── ui/window.py       # [GRUP 3] UygulamaArayuzu (Tkinter)
+│   ├── ui/window.py       # [GRUP 3] UygulamaArayuzu (Tkinter)
+│   └── ui/sunum.py        # [GRUP 3] Sunum sekmesi: animasyonlu sahneler
 └── tests/                 # Her grup kendi test dosyası
 ```
 

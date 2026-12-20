@@ -218,7 +218,7 @@ class TestGercekArayuz(unittest.TestCase):
         except tk.TclError as hata:
             self.skipTest(f"Tkinter ekran bağlamı yok: {hata}")
         self.kok.withdraw()
-        self.addCleanup(self.kok.destroy)
+        self.addCleanup(self._kapat)
         # Animasyonlar gerçek süreleriyle dakikalar sürer; testte her kare 1 ms'de gelir.
         gercek_after = self.kok.after
         self.kok.after = lambda _ms, fonk: gercek_after(1, fonk)
@@ -230,6 +230,11 @@ class TestGercekArayuz(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.assertEqual(self.hatalar, [])
+
+    def _kapat(self) -> None:
+        for ad in list(self.ui._isler):  # bekleyen kareler kapanan pencerede çalışmasın
+            self.ui._durdur(ad)
+        self.kok.destroy()
 
     def _bekle(self, kosul, saniye: float = 10) -> None:
         """Koşul sağlanana kadar olay döngüsünü çevirir."""
@@ -279,44 +284,68 @@ class TestGercekArayuz(unittest.TestCase):
         self.assertEqual(self.ui._secili_var.get(), 99 % 16)
 
     def test_sunum_bastan_sona(self) -> None:
-        sekmeler = []
-        self.ui._defter.bind("<<NotebookTabChanged>>", lambda _e: sekmeler.append(
-            self.ui._defter.index("current")))
-        self.ui._sunum_baslat()
-        self._bekle(lambda: self.ui._sunum_no == 1)
-        self.ui._sunum_duraklat()
-        for _ in range(150):
-            self.kok.update()
-            self.kok.tk.call("after", 1)
-        duran = self.ui._dizi_var.get()
-        for _ in range(150):
-            self.kok.update()
-            self.kok.tk.call("after", 1)
-        self.assertEqual((self.ui._sunum_no, self.ui._dizi_var.get()), (1, duran))
-        self.ui._sunum_duraklat()
-        self._bekle(lambda: self.ui._sunum_var.get().startswith("Sonuç"))
-        self.assertEqual(self.ui._sunum_var.get(), "Sonuç: δ = 4,  maks |LAT| = 4,  NLM = 4")
-        self.assertEqual(self.ui._defter.index("current"), 3)
-        self.ui._sunum_ilerle()  # sonuçtan sonra 'Sonraki' bir şey bozmaz
-        self.ui._sunum_bitir()
-        self.assertEqual(self.ui._ornek_satir.winfo_manager(), "pack")
-        self.assertEqual(self.ui._sunum_satir.winfo_manager(), "")
+        s = self.ui._sunum
+        for polinom, ifade in [("x^4 + x + 1", "x^-1"), ("x^4 + x + 1", "5"),
+                               ("x^2 + x + 1", "x"), ("x^6 + x + 1", "x^3 + x")]:
+            with self.subTest(polinom=polinom, ifade=ifade):
+                self.ui._ornek_yukle(polinom, ifade)
+                self.ui._sunum_baslat()
+                for no in range(6):  # sahneler sıradakine kendiliğinden geçer
+                    self._bekle(lambda: s.no == no, 30)
+                self._bekle(lambda: "sahne" not in self.ui._isler)
+                self.ui._defter.select(0)
+                self._bekle(lambda: s.no is None)
 
-    def test_sunum_atlama_ve_yarida_hesaplama(self) -> None:
+    def _sahne_sonu(self, no: int) -> str:
+        """Sahneyi son karesine kadar oynatır ve alt yazısını döndürür."""
+        s = self.ui._sunum
+        s.git(no)
+        self._bekle(lambda: s.tuval.find_withtag("altyazi"))
+        return s.tuval.itemcget("altyazi", "text")
+
+    def test_sunum_sonuclari_dogru(self) -> None:
+        s = self.ui._sunum
         self.ui._sunum_baslat()
-        for no in range(1, 5):
-            self.ui._sunum_ilerle()
-            self.assertEqual(self.ui._sunum_no, no)
-        self.assertNotIn("sunum", self.ui._isler)
+        self._bekle(lambda: s.no == 0)
+        self.assertEqual(self._sahne_sonu(1),
+                         "α¹⁵ = 1: çark kapandı, 0 dışındaki 15 elemanın hepsi üretildi")
+        self.assertIn("birebir", self._sahne_sonu(2))
+        self.assertTrue(self._sahne_sonu(3).startswith("δ = 4"))
+        # Terazideki sayım, LAT tablosundaki hücreyle aynı olmalı.
+        self._sahne_sonu(4)
+        a, b = s.hucreler["lat"]
+        yazilar = [s.tuval.itemcget(i, "text") for i in s.tuval.find_all()
+                   if s.tuval.type(i) == "text"]
+        lat = self.ui._son_analiz.lat[a][b]
+        self.assertIn(f"LAT = {lat + 8} − 8 = {lat}", yazilar)
+
+    def test_sunum_denetimleri(self) -> None:
+        s = self.ui._sunum
+        s.git(3)  # sunum açılmadan sahneye gidilmez
+        self.assertIsNone(s.no)
         self.ui._sunum_baslat()
-        self.ui._sunum_duraklat()
+        self._bekle(lambda: s.no == 0)
+        self.assertEqual(self.ui._ust_alan.winfo_manager(), "")
+        s.git(-1)
+        self.assertEqual(s.no, 0)
+        s.git(99)
+        self.assertEqual(s.no, 5)
+        s.git(2)
+        s.duraklat()
+        for _ in range(100):
+            self.kok.update()
+            self.kok.tk.call("after", 1)
+        self.assertEqual((s.no, s.tuval.find_withtag("altyazi")), (2, ()))
+        self.ui._tema_degistir()
+        self.assertEqual(s.tuval.cget("bg"), "#0F172A")
         self.ui._ornek_yukle("x^4 + 1", "x^-1")  # sunum sürerken hatalı giriş
-        self.assertIsNone(self.ui._sunum_no)
-        self.assertFalse(self.ui._duraklatildi)
+        self.assertIsNone(s.no)
+        self.assertFalse(s.duraklatildi)
+        self.assertEqual(self.ui._ust_alan.winfo_manager(), "pack")
         self.assertTrue(self.ui._uyari_var.get().startswith("Polinom indirgenebilir"))
         self.assertEqual(self.ui._dizi_var.get(), "")
         self.ui._sunum_baslat()  # hatalı girişle sunum başlamaz
-        self.assertIsNone(self.ui._sunum_no)
+        self.assertIsNone(s.no)
         for baslat in (self.ui._sbox_anim_baslat, self.ui._sbox_anim_atla, self.ui._sema_oynat,
                        self.ui._gf_anim_baslat, self.ui._gf_anim_atla):
             baslat()

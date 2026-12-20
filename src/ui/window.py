@@ -11,6 +11,7 @@ from src.contracts import (
     AnalizSonuc, GFElemanBilgi, KriptanalizBase, SBoxSonuc,
     SKutusuUreticiBase, SonluCisimBase, UygulamaArayuzuBase,
 )
+from src.ui.sunum import Sunum
 
 BASLIK = "Kriptografi Laboratuvarı — GF(2^m), S-Kutusu, DDT & LAT"
 R_ACIK = {
@@ -59,7 +60,6 @@ SIM_RENK_KOYU = ("#FDE047", "#38BDF8", "#F472B6", "#C084FC", "#4ADE80")
 # Canlı şema: bitlerin yol karesi, kutuda bekleme karesi, kare süresi (ms)
 SEMA_YOL, SEMA_KUTU, SEMA_KARE_MS = 16, 6, 35
 URETIM_IPUCU = "Her x için f(x) değerinin nasıl bulunduğunu adım adım izleyin."
-SUNUM_BEKLE = 25  # Sunumda animasyon bitince sonraki adıma kadar beklenen 100 ms'lik dilim
 
 
 def _tablo_doldur(
@@ -135,8 +135,6 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         self._simler: list[tk.Label] = []
         self._son_sim_t: float = 0.0
         self._isler: dict[str, str] = {}
-        self._duraklatildi = False
-        self._sunum_no: int | None = None
         self._sbox_hex: list[str] = []
         self._sema_geo: dict | None = None
         self._gf_durum: dict | None = None
@@ -163,7 +161,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
 
         def calis() -> None:
             del self._isler[ad]
-            if self._duraklatildi:
+            if self._sunum.duraklatildi:
                 self._zamanla(ad, 100, fonk, *arg)
             else:
                 fonk(*arg)
@@ -695,7 +693,10 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         self._kaydet(u_lbl, bg="hata_bg", fg="hata")
         u_lbl.pack(fill=tk.X)
 
-        self._ust_kart = self._kutu(ana, bg_k="kart", px=14, py=12)
+        self._ust_alan = tk.Frame(ana)
+        self._kaydet(self._ust_alan, bg="bg")
+        self._ust_alan.pack(fill=tk.X)
+        self._ust_kart = self._kutu(self._ust_alan, bg_k="kart", px=14, py=12)
         self._ust_kart.pack(fill=tk.X, pady=(0, 10))
         bas_satir = tk.Frame(self._ust_kart)
         self._kaydet(bas_satir, bg="kart")
@@ -703,10 +704,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         bas_lbl = tk.Label(bas_satir, text=BASLIK, font=F_BAS)
         self._kaydet(bas_lbl, bg="kart", fg="metin")
         bas_lbl.pack(side=tk.LEFT)
-        ttk.Button(
-            bas_satir, textvariable=self._tema_btn_var, style="Ornek.TButton",
-            command=self._tema_degistir,
-        ).pack(side=tk.RIGHT)
+        self._tema_dugmesi(bas_satir).pack(side=tk.RIGHT)
         ttk.Button(bas_satir, text="▶ Sunumu Başlat", style="Ornek.TButton",
                    command=self._sunum_baslat).pack(side=tk.RIGHT, padx=(0, 6))
 
@@ -728,7 +726,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                                      command=self._guncelle)
         self._hesap_btn.grid(row=0, column=4, sticky=tk.E)
 
-        ornekler = self._ornek_satir = tk.Frame(self._ust_kart)
+        ornekler = tk.Frame(self._ust_kart)
         self._kaydet(ornekler, bg="kart")
         ornekler.pack(fill=tk.X, pady=(10, 0))
         orn_lbl = tk.Label(ornekler, text="Hızlı Örnekler:", font=F_KUCUK)
@@ -738,9 +736,8 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             btn = ttk.Button(ornekler, text=ad, style="Ornek.TButton",
                              command=lambda p=p, f=f: self._ornek_yukle(p, f))
             btn.pack(side=tk.LEFT, padx=(0, 6))
-        self._sunum_satiri_kur()
 
-        cubuk = tk.Frame(ana)
+        cubuk = tk.Frame(self._ust_alan)
         self._kaydet(cubuk, bg="bg")
         cubuk.pack(fill=tk.X, pady=(0, 10))
         self._kart_widget: list[tuple[tk.Frame, tk.Label, tk.Label]] = []
@@ -823,9 +820,17 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         self._matris_sekmesi(defter, "3. DDT", DDT_FORMUL)
         self._matris_sekmesi(defter, "4. LAT", LAT_FORMUL)
         self._sema_sekmesi(kok, defter)
+        self._sunum = Sunum(defter, self._kaydet, lambda: self._r, self._zamanla, self._durdur,
+                            _isi_rengi, self._tema_dugmesi, lambda: defter.select(0))
+        defter.add(self._sunum.cerceve, text="6. Sunum")
+        defter.bind("<<NotebookTabChanged>>", lambda _e: self._sekme_degisti())
         self._son_analiz: AnalizSonuc | None = None
 
         kok.bind_all("<Motion>", self._sim_hareket, add="+")
+
+    def _tema_dugmesi(self, ust: tk.Misc) -> ttk.Button:
+        return ttk.Button(ust, textvariable=self._tema_btn_var, style="Ornek.TButton",
+                          command=self._tema_degistir)
 
     def _tema_degistir(self) -> None:
         """Açık ve koyu tema arasında geçiş yapar, tüm bileşenleri yeniden boyar."""
@@ -839,6 +844,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             agac.tag_configure("cift", background=self._r["bg"], foreground=self._r["metin"])
             agac.tag_configure("tek", background=self._r["kart"], foreground=self._r["metin"])
         self._birebir_kart_yenile()
+        self._sunum.yenile()
         self._sema_ciz()
         self._sbox_ders_ciz()
         self._gf_yeniden_ciz()
@@ -1322,98 +1328,32 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                                "gri çıkışlara hiçbir giriş gitmiyor.")
         t.configure(scrollregion=(0, 0, w, t.bbox("all")[3] + 20))
 
-    # --- Sunum modu: dört adımı sırayla açar ve animasyonlarını oynatır -------------------------
-    def _sunum_satiri_kur(self) -> None:
-        """Sunum boyunca 'Hızlı Örnekler' satırının yerini alan anlatım ve düğmeler."""
-        self._sunum_satir = tk.Frame(self._ust_kart)
-        self._kaydet(self._sunum_satir, bg="kart")
-        self._sunum_var = tk.StringVar(self._kok)
-        for metin, komut in (("Bitir", self._sunum_bitir), ("Sonraki", self._sunum_ilerle)):
-            ttk.Button(self._sunum_satir, text=metin, style="Ornek.TButton", command=komut).pack(
-                side=tk.RIGHT, padx=(6, 0))
-        self._duraklat_btn = ttk.Button(self._sunum_satir, text="Duraklat", width=9,
-                                        style="Ornek.TButton", command=self._sunum_duraklat)
-        self._duraklat_btn.pack(side=tk.RIGHT, padx=(6, 0))
-        lbl = tk.Label(self._sunum_satir, textvariable=self._sunum_var, font=F_KALIN, anchor=tk.W)
-        self._kaydet(lbl, bg="kart", fg="mavi")
-        lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
-
-    def _sunum_adimlari(self) -> tuple[tuple[str, int, str, Callable, Callable], ...]:
-        """(animasyon adı, sekme, anlatım, başlat, sonuca atla) beşlileri."""
-        c, sb = self._son_cisim, self._son_sbox
-        return (
-            ("gf", 0, f"1/4  Cisim: {self._gf_durum['ad']} kuvvetleriyle GF(2^{c.m}) elemanları "
-                      "üretiliyor", self._gf_anim_baslat, self._gf_anim_atla),
-            ("sbox", 1, f"2/4  S-kutusu: her x için S(x) = {sb.ifade[:30]} hesaplanıyor",
-             self._sbox_anim_baslat, self._sbox_anim_atla),
-            ("ddt", 2, "3/4  DDT: seçili giriş farkı kaç kez seçili çıkış farkını veriyor?",
-             lambda: self._aciklama_yaz("ddt", True), lambda: self._aciklama_yaz("ddt")),
-            ("lat", 3, "4/4  LAT: maskelenmiş giriş ve çıkış kaç kez eşit oluyor?",
-             lambda: self._aciklama_yaz("lat", True), lambda: self._aciklama_yaz("lat")),
-        )
-
+    # --- Sunum sekmesi ---------------------------------------------------------------------------
     def _sunum_baslat(self) -> None:
         self._guncelle()  # kutulara yazılıp henüz hesaplanmamış giriş varsa sunum onu kullanır
-        if self._son_cisim is None:
-            return
-        self._ornek_satir.pack_forget()
-        self._sunum_satir.pack(fill=tk.X, pady=(10, 0))
-        self._sunum_no = -1
-        self._sunum_ilerle()
+        if self._son_cisim is not None:
+            self._defter.select(self._sunum.cerceve)
 
-    def _sunum_ilerle(self) -> None:
-        """Süren adımı sonucuna atlatır, sıradaki sekmeyi açıp animasyonunu başlatır."""
-        self._duraklat_ayarla(False)
-        adimlar = self._sunum_adimlari()
-        if self._sunum_no >= len(adimlar):
-            return
-        if self._sunum_no >= 0:
-            adimlar[self._sunum_no][4]()
-        self._sunum_no += 1
-        if self._sunum_no == len(adimlar):
-            self._durdur("sunum")
-            a = self._son_analiz
-            self._sunum_var.set(f"Sonuç: δ = {a.max_ddt},  maks |LAT| = {a.max_lat},  "
-                                f"NLM = {a.dogrusalsizlik}")
-            return
-        _, sekme, anlatim, baslat, _ = adimlar[self._sunum_no]
-        self._defter.select(sekme)
-        self._sunum_var.set(anlatim)
-        baslat()
-        self._zamanla("sunum", 100, self._sunum_izle, 0)
+    def _sekme_degisti(self) -> None:
+        """Sunum sekmesinde üst kartları gizleyip sahneye yer açar, çıkınca geri getirir."""
+        if self._defter.select() == str(self._sunum.cerceve) and self._son_cisim is not None:
+            if self._sunum.no is None:
+                self._ust_alan.pack_forget()
+                self._sunum.baslat(
+                    self._son_cisim, self._son_sbox, self._son_analiz, self._son_bilgi,
+                    {tur: self._varsayilan_hucre(tur) for tur in ("ddt", "lat")},
+                    _nlm_ust_siniri(self._son_cisim.m))
+        else:
+            self._sunum_kapat()
 
-    def _sunum_izle(self, bekleme: int) -> None:
-        """Adımın animasyonu bitince kısa bir süre bekleyip sonrakine geçer."""
-        if self._sunum_adimlari()[self._sunum_no][0] in self._isler:
-            bekleme = 0
-        elif bekleme >= SUNUM_BEKLE:
-            self._sunum_ilerle()
-            return
-        self._zamanla("sunum", 100, self._sunum_izle, bekleme + 1)
-
-    def _duraklat_ayarla(self, durum: bool) -> None:
-        self._duraklatildi = durum
-        self._duraklat_btn.configure(text="Devam" if durum else "Duraklat")
-
-    def _sunum_duraklat(self) -> None:
-        self._duraklat_ayarla(not self._duraklatildi)
-
-    def _sunum_bitir(self) -> None:
-        """Sunumu kapatır; yarım kalan adımı sonucuna getirip örnek düğmelerini geri koyar."""
-        if self._sunum_no is None:
-            return
-        self._durdur("sunum")
-        self._duraklat_ayarla(False)
-        adimlar = self._sunum_adimlari()
-        if self._sunum_no < len(adimlar):
-            adimlar[self._sunum_no][4]()
-        self._sunum_no = None
-        self._sunum_satir.pack_forget()
-        self._ornek_satir.pack(fill=tk.X, pady=(10, 0))
+    def _sunum_kapat(self) -> None:
+        self._sunum.bitir()
+        if not self._ust_alan.winfo_manager():
+            self._ust_alan.pack(fill=tk.X, before=self._defter)
 
     def _guncelle(self) -> None:
         """Hesaplar ve gösterir; uzun hesapta düğmede 'Hesaplanıyor…' yazar."""
-        self._sunum_bitir()
+        self._sunum_kapat()
         self._hesap_btn.configure(text="Hesaplanıyor…")
         self._kok.configure(cursor="watch")
         self._kok.update_idletasks()
@@ -1422,6 +1362,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         finally:
             self._hesap_btn.configure(text="Hesapla")
             self._kok.configure(cursor="")
+        self._sekme_degisti()
 
     def _hesapla_ve_goster(self) -> None:
         try:
@@ -1432,7 +1373,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             mesaj = str(hata)
             self._uyari_var.set(mesaj if len(mesaj) <= 140 else mesaj[:137] + "...")
             if not self._uyari_serit.winfo_ismapped():
-                self._uyari_serit.pack(fill=tk.X, pady=(0, 8), before=self._ust_kart)
+                self._uyari_serit.pack(fill=tk.X, pady=(0, 8), before=self._ust_alan)
             self._son_cisim = None
             self._gf_durum_kur()
             self._sbox_hex = []
