@@ -99,7 +99,7 @@ Kullanıcı ──"x^4 + x + 1"──► GF2m (G1) ──cisim──► SKutusuU
 - **Docstring ve yorumlar:** Türkçe, Türkçe karakterli, tek satır. Stub'lardaki mevcut docstring'ler korunur. Satır içi yorum yalnızca "neden" sorusunu cevaplar, "ne yapıyor"u değil.
 - **Tip ipuçları:** `contracts.py` ile aynı yazım: `list[int]`, `str | int`, `int | None`.
 - **Hata dili:** Hatalı girdi her zaman `ValueError` olarak fırlatılır. Mesaj Türkçe olur ve girdiyi tırnak içinde gösterir:
-  `raise ValueError(f"Polinom indirgenemez: '{metin}'")`, `raise ValueError(f"Geçersiz ifade: '{ifade}'")`.
+  `raise ValueError(f"Polinom indirgenebilir, indirgenemez olmalı: '{metin}'")`, `raise ValueError(f"Geçersiz ifade: '{ifade}'")`.
 - **Ekrana yazma:** `src/` içinde `print` yok. Kullanıcıya gösterilen her şey arayüzden geçer.
 - **Biçim:** 4 boşluk girinti, satır ≤ 100 karakter, dosya sonunda tek boş satır.
 

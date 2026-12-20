@@ -129,6 +129,14 @@ class TestGF2m(unittest.TestCase):
         self.assertEqual(gf.uretec, 0)
         self.assertEqual(gf.eleman_tablosu()[0].kuvvet, "-")
 
+    def test_dev_us_bellegi_tasirmaz(self) -> None:
+        # Bu üsler önce MemoryError/OverflowError veriyordu; arayüz yalnızca ValueError yakalar.
+        for us in ["100", "1000000000000000000", "9" * 30, "9" * 5000]:
+            with self.subTest(hane=len(us)):
+                with self.assertRaisesRegex(ValueError, "Desteklenmeyen derece"):
+                    GF2m(f"x^{us} + x + 1")
+        self.assertEqual(polinom_ayristir("x^004 + x + 1"), 0b10011)
+
     def test_gecersiz_sira(self) -> None:
         with self.assertRaisesRegex(ValueError, "Geçersiz sıra"):
             GF2m("x^4 + x + 1").elemanlar("yanlis")

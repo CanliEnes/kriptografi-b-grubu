@@ -37,7 +37,11 @@ def polinom_ayristir(polinom: str | int) -> int:
         elif terim == "x":
             deger ^= 0b10
         elif re.fullmatch(r"x\^\d+", terim):
-            deger ^= 1 << int(terim[2:])
+            us = terim[2:].lstrip("0") or "0"
+            # Dev üs kaydırmada belleği taşırır; hane sayısı önceden denetlenir.
+            if len(us) > 2:
+                raise ValueError(f"Desteklenmeyen derece (2..16 bekleniyor): '{polinom}'")
+            deger ^= 1 << int(us)
         elif terim != "0":  # "0" terimi toplamı değiştirmez
             raise ValueError(f"Geçersiz polinom: '{polinom}'")
     return deger

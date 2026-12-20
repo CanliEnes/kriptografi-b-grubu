@@ -24,7 +24,7 @@ class _SahteGF16(SonluCisimBase):
         if not str(polinom).strip():
             raise ValueError(f"Geçersiz polinom: '{polinom}'")
         if kontrol and str(polinom).strip() == "x^4 + 1":
-            raise ValueError(f"Polinom indirgenemez: '{polinom}'")
+            raise ValueError(f"Polinom indirgenebilir, indirgenemez olmalı: '{polinom}'")
         self.polinom = 0b10011
         self.m = 4
         self.boyut = 16
