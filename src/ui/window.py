@@ -15,19 +15,19 @@ from src.ui.sunum import Sunum, matris_resmi
 
 BASLIK = "Kriptografi Laboratuvarı — GF(2^m), S-Kutusu, DDT & LAT"
 R_ACIK = {
-    "bg": "#FFFFFF", "kart": "#F8FAFC", "kenar": "#E2E8F0", "metin": "#0F172A",
-    "ikincil": "#64748B", "mavi": "#2563EB", "mavi_h": "#1D4ED8", "beyaz": "#FFFFFF",
-    "basari": "#16A34A", "basari_bg": "#F0FDF4", "hata": "#DC2626", "hata_bg": "#FEF2F2",
-    "cizgi": "#CBD5E1", "secim": "#DBEAFE",
-    # Ders slaytlarındaki tablo görünümü: açık mavi-gri hücreler, beyaz ızgara, kırmızı vurgu
-    "ders_bas": "#D0D8E8", "ders_hucre": "#E9EDF4", "ders_cizgi": "#FFFFFF", "vurgu": "#C00000",
+    "bg": "#FFF5F8", "kart": "#FFFFFF", "kenar": "#F9CFE0", "metin": "#3B0A2A",
+    "ikincil": "#8A5A75", "ana": "#DB2777", "ana_h": "#BE185D", "beyaz": "#FFFFFF",
+    "basari": "#15803D", "basari_bg": "#F0FDF4", "hata": "#B91C1C", "hata_bg": "#FEE2E2",
+    "cizgi": "#EFB3CC", "secim": "#FBCFE8", "eksi": "#0F766E",
+    # Ders slaytlarındaki tablo düzeni pembe tonlarda: beyaz ızgara, en büyük değer kırmızı
+    "ders_bas": "#F6C6DA", "ders_hucre": "#FDE6EF", "ders_cizgi": "#FFFFFF", "vurgu": "#B00020",
 }
 R_KOYU = {
-    "bg": "#0F172A", "kart": "#1E293B", "kenar": "#334155", "metin": "#F8FAFC",
-    "ikincil": "#94A3B8", "mavi": "#3B82F6", "mavi_h": "#2563EB", "beyaz": "#FFFFFF",
-    "basari": "#4ADE80", "basari_bg": "#052E16", "hata": "#F87171", "hata_bg": "#450A0A",
-    "cizgi": "#475569", "secim": "#1E3A5F",
-    "ders_bas": "#2B3B5C", "ders_hucre": "#1C2742", "ders_cizgi": "#0F172A", "vurgu": "#FB7185",
+    "bg": "#1F0A18", "kart": "#341328", "kenar": "#5B2547", "metin": "#FFF1F7",
+    "ikincil": "#D3A3BD", "ana": "#EC4899", "ana_h": "#DB2777", "beyaz": "#FFFFFF",
+    "basari": "#4ADE80", "basari_bg": "#052E16", "hata": "#FF7A6B", "hata_bg": "#4A0D0D",
+    "cizgi": "#7A3A60", "secim": "#6B1F4A", "eksi": "#2DD4BF",
+    "ders_bas": "#5A2146", "ders_hucre": "#3A152D", "ders_cizgi": "#1F0A18", "vurgu": "#FF7A6B",
 }
 R = R_ACIK
 F_UI, F_KALIN, F_BAS = ("Segoe UI", 10), ("Segoe UI", 10, "bold"), ("Segoe UI", 13, "bold")
@@ -55,8 +55,8 @@ KART_BASLIK = ("Cisim & Boyut", "Birebir (Evet/Hayır)", "Max DDT (δ)",
 MAKS_M = 10  # DDT/LAT n×n büyür: m = 10'da ~3 sn, m = 16'da arayüz donar
 SEMA_SINIR = 32  # Bundan büyük S-kutularında tüm eşleme çizgileri okunmaz hale gelir
 SIM_SEMBOLLER = ("✦", "✧", "★", "·")
-SIM_RENK_ACIK = ("#2563EB", "#EC4899", "#EAB308", "#8B5CF6", "#06B6D4")
-SIM_RENK_KOYU = ("#FDE047", "#38BDF8", "#F472B6", "#C084FC", "#4ADE80")
+SIM_RENK_ACIK = ("#DB2777", "#F472B6", "#FB7185", "#C026D3", "#F59E0B")
+SIM_RENK_KOYU = ("#F9A8D4", "#F472B6", "#FDE047", "#E879F9", "#FFFFFF")
 # Canlı şema: bitlerin yol karesi, kutuda bekleme karesi, kare süresi (ms)
 SEMA_YOL, SEMA_KUTU, SEMA_KARE_MS = 35, 13, 16
 URETIM_IPUCU = "Her x için f(x) değerinin nasıl bulunduğunu adım adım izleyin."
@@ -85,9 +85,9 @@ def _karistir(r1: str, r2: str, t: float) -> str:
 
 
 def _isi_rengi(r: dict[str, str], deger: int, enbuyuk: int, isaretli: bool) -> tuple[str, bool]:
-    """Hücre rengi ve yazının beyaz olup olmayacağı (pozitif mavi, negatif kırmızı)."""
+    """Hücre rengi ve yazının beyaz olup olmayacağı (pozitif pembe, negatif turkuaz)."""
     t = min(1.0, abs(deger) / enbuyuk) if enbuyuk else 0.0
-    hedef = r["hata"] if isaretli and deger < 0 else r["mavi_h"]
+    hedef = r["eksi"] if isaretli and deger < 0 else r["ana_h"]
     return _karistir(r["bg"], hedef, t * 0.9), t > 0.55
 
 
@@ -192,28 +192,35 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             s.theme_use("clam")
         bg, kart, kenar, metin = r["bg"], r["kart"], r["kenar"], r["metin"]
         s.configure(".", background=bg, foreground=metin, font=F_UI)
-        s.configure("Birincil.TButton", background=r["mavi"], foreground=r["beyaz"],
+        s.configure("Birincil.TButton", background=r["ana"], foreground=r["beyaz"],
                     borderwidth=0, padding=(16, 7), font=F_KALIN)
         s.configure("Ornek.TButton", background=bg, foreground=metin, bordercolor=kenar,
                     lightcolor=kenar, darkcolor=kenar, padding=(10, 4), font=F_KUCUK)
-        s.configure("TNotebook", background=bg, borderwidth=0)
+        s.configure("TNotebook", background=bg, borderwidth=0, bordercolor=kenar,
+                    lightcolor=kenar, darkcolor=kenar)
         s.configure("TNotebook.Tab", background=kart, foreground=r["ikincil"], padding=(14, 7),
                     bordercolor=kenar, lightcolor=kenar, darkcolor=kenar, font=F_UI)
         s.configure("Treeview", background=bg, fieldbackground=bg, foreground=metin,
-                    bordercolor=kenar, rowheight=26, font=F_KOD)
+                    bordercolor=kenar, lightcolor=kenar, darkcolor=kenar, rowheight=26,
+                    font=F_KOD)
         s.configure("Treeview.Heading", background=kart, foreground=metin, padding=(6, 5),
                     bordercolor=kenar, relief=tk.FLAT, font=F_KALIN)
         s.configure("TRadiobutton", background=bg, foreground=metin, font=F_UI)
         s.configure("TEntry", fieldbackground=bg, foreground=metin, insertcolor=metin,
-                    bordercolor=kenar, padding=(6, 5), font=F_KOD)
+                    bordercolor=kenar, lightcolor=kenar, darkcolor=kenar, padding=(6, 5),
+                    font=F_KOD)
         s.configure("TSpinbox", fieldbackground=bg, foreground=metin, insertcolor=metin,
-                    background=kart, arrowcolor=metin, bordercolor=kenar, padding=(4, 3))
-        s.configure("TScrollbar", background=kart, troughcolor=bg, bordercolor=kenar,
-                    arrowcolor=r["ikincil"])
-        s.map("Birincil.TButton", background=[("active", r["mavi_h"]), ("pressed", r["mavi_h"])],
+                    background=kart, arrowcolor=metin, bordercolor=kenar, lightcolor=kenar,
+                    darkcolor=kenar, padding=(4, 3))
+        s.configure("TScrollbar", background=r["secim"], troughcolor=bg, bordercolor=kenar,
+                    lightcolor=kenar, darkcolor=kenar, arrowcolor=r["ikincil"])
+        s.map("TScrollbar", background=[("disabled", bg), ("active", r["cizgi"])])
+        s.map("Birincil.TButton", background=[("active", r["ana_h"]), ("pressed", r["ana_h"])],
               foreground=[("active", r["beyaz"])])
         s.map("Ornek.TButton", background=[("active", kenar)], foreground=[("active", metin)])
-        s.map("TNotebook.Tab", background=[("selected", bg)], foreground=[("selected", metin)])
+        s.map("TNotebook.Tab", background=[("selected", r["ana"])],
+              foreground=[("selected", r["beyaz"])], padding=[("selected", (14, 7))],
+              lightcolor=[("selected", r["ana"])])
         s.map("Treeview", background=[("selected", r["secim"])], foreground=[("selected", metin)])
         s.map("Treeview.Heading", background=[("active", kenar)])
         s.map("TEntry", fieldbackground=[("readonly", kart)], foreground=[("readonly", metin)])
@@ -270,7 +277,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         bilgi = tk.StringVar(s, value="Bir hücreye tıklayın: nasıl hesaplandığı sağda "
                                       "adım adım gösterilir.")
         bilgi_lbl = tk.Label(bar, textvariable=bilgi, font=F_KUCUK)
-        self._kaydet(bilgi_lbl, bg="bg", fg="mavi")
+        self._kaydet(bilgi_lbl, bg="bg", fg="ana")
         bilgi_lbl.pack(side=tk.LEFT)
 
         govde = tk.Frame(s)
@@ -806,7 +813,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                    command=self._sbox_anim_baslat).pack(side=tk.RIGHT, padx=(0, 6))
         self._uretim_var = tk.StringVar(kok, value=URETIM_IPUCU)
         u_adim = tk.Label(uretim_bar, textvariable=self._uretim_var, font=F_KALIN, anchor=tk.W)
-        self._kaydet(u_adim, bg="bg", fg="mavi")
+        self._kaydet(u_adim, bg="bg", fg="ana")
         u_adim.pack(side=tk.LEFT, fill=tk.X, expand=True)
         sbox_kutu.pack(fill=tk.X, pady=(0, 8))
         self._sbox_tuval.configure(height=170)
@@ -1068,14 +1075,14 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             if k == m:
                 dolgu, yazi, kenar = r["vurgu"], r["beyaz"], r["vurgu"]
             else:
-                dolgu = r["mavi"] if bir else r["bg"]
-                yazi, kenar = (r["beyaz"] if bir else r["mavi"]), r["mavi"]
+                dolgu = r["ana"] if bir else r["bg"]
+                yazi, kenar = (r["beyaz"] if bir else r["ana"]), r["ana"]
             t.create_rectangle(x, 24, x + kare, 24 + kare, fill=dolgu, outline=kenar, width=2)
             t.create_text(x + kare / 2, 24 + kare / 2, text=str(bir), font=F_KALIN, fill=yazi)
         sag = x0 + (m + 1) * (kare + ara) + 10
         t.create_text(sag, 42, anchor=tk.W, font=F_DEG, fill=r["metin"],
                       text=f"= {self._gf_polinom(v & ((1 << m) - 1) if not d['tasma'] else v, ad)}")
-        t.create_text(18, 80, anchor=tk.W, font=F_UI, fill=r["vurgu"] if d["tasma"] else r["mavi"],
+        t.create_text(18, 80, anchor=tk.W, font=F_UI, fill=r["vurgu"] if d["tasma"] else r["ana"],
                       text=d["not"])
         genislik = max(t.winfo_width(), 700) - 36
         liste = t.create_text(18, 100, anchor=tk.NW, width=genislik, font=F_KOD,
@@ -1183,10 +1190,10 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         for i, yy in enumerate(g["ys"]):
             bir = deger >> (len(g["ys"]) - 1 - i) & 1
             t.create_oval(sol + 2, yy + 2, sol + g["kare"] - 2, yy + g["kare"] - 2,
-                          fill=r["mavi"] if bir else r["bg"], outline=r["vurgu"], width=2,
+                          fill=r["ana"] if bir else r["bg"], outline=r["vurgu"], width=2,
                           tags=("jeton",))
             t.create_text(sol + g["kare"] / 2, yy + g["kare"] / 2, text=str(bir), font=F_KALIN,
-                          fill=r["beyaz"] if bir else r["mavi"], tags=("jeton",))
+                          fill=r["beyaz"] if bir else r["ana"], tags=("jeton",))
 
     def _sema_kare(self, i: int) -> None:
         """Canlı şemanın i. karesi: girişten kutuya, kutuda bekleme, kutudan çıkışa."""
@@ -1198,7 +1205,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             t.delete("jeton")
             t.itemconfigure("kutu", outline=self._r["vurgu"], width=4)
         elif i == cikista:
-            t.itemconfigure("kutu", outline=self._r["mavi"], width=2)
+            t.itemconfigure("kutu", outline=self._r["ana"], width=2)
             self._jeton_ciz(g["kx1"], g["y"])
         elif cikista < i <= cikista + SEMA_YOL:
             t.move("jeton", (g["cx"] - g["kx1"]) / SEMA_YOL, 0)
@@ -1238,9 +1245,9 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                           "ys": [bit_y0 + i * (kare + ara) for i in range(m)]}
         t.create_text(gx + kare / 2, ky0 - 26, text="GİRİŞ  x", font=F_KALIN, fill=r["metin"])
         t.create_text(cx + kare / 2, ky0 - 26, text="ÇIKIŞ  S(x)", font=F_KALIN, fill=r["metin"])
-        t.create_rectangle(kx0, ky0, kx1, ky1, fill=r["kart"], outline=r["mavi"], width=2,
+        t.create_rectangle(kx0, ky0, kx1, ky1, fill=r["kart"], outline=r["ana"], width=2,
                            tags=("kutu",))
-        t.create_text(orta, (ky0 + ky1) / 2 - 14, text="S-KUTUSU", font=F_BAS, fill=r["mavi"])
+        t.create_text(orta, (ky0 + ky1) / 2 - 14, text="S-KUTUSU", font=F_BAS, fill=r["ana"])
         t.create_text(orta, (ky0 + ky1) / 2 + 12, width=240,
                       text=f"S(x) = {sb.ifade if len(sb.ifade) <= 50 else sb.ifade[:47] + '...'}",
                       font=F_KOD, fill=r["metin"])
@@ -1249,24 +1256,24 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             yy = bit_y0 + i * (kare + ara)
             for sol, deger, etiket in ((gx, x, ()), (cx, y, ("cikis",))):
                 bir = deger >> bit & 1
-                t.create_rectangle(sol, yy, sol + kare, yy + kare, outline=r["mavi"],
-                                   fill=r["mavi"] if bir else r["bg"], tags=etiket)
+                t.create_rectangle(sol, yy, sol + kare, yy + kare, outline=r["ana"],
+                                   fill=r["ana"] if bir else r["bg"], tags=etiket)
                 t.create_text(sol + kare / 2, yy + kare / 2, text=str(bir), font=F_KALIN,
-                              fill=r["beyaz"] if bir else r["mavi"], tags=etiket)
+                              fill=r["beyaz"] if bir else r["ana"], tags=etiket)
             t.create_text(gx - 8, yy + kare / 2, text=f"b{bit}", anchor=tk.E,
                           font=F_KUCUK, fill=r["ikincil"])
             t.create_text(cx + kare + 8, yy + kare / 2, text=f"b{bit}", anchor=tk.W,
                           font=F_KUCUK, fill=r["ikincil"])
-            t.create_line(gx + kare, yy + kare / 2, kx0, yy + kare / 2, fill=r["mavi"],
+            t.create_line(gx + kare, yy + kare / 2, kx0, yy + kare / 2, fill=r["ana"],
                           width=2, arrow=tk.LAST)
-            t.create_line(kx1, yy + kare / 2, cx, yy + kare / 2, fill=r["mavi"],
+            t.create_line(kx1, yy + kare / 2, cx, yy + kare / 2, fill=r["ana"],
                           width=2, arrow=tk.LAST)
         alt = ky1 + 22
         t.create_text(gx + kare / 2, alt, text=f"{bilgi[x].hex}  =  {x}", font=F_KOD,
                       fill=r["metin"])
         t.create_text(cx + kare / 2, alt, text=f"{bilgi[y].hex}  =  {y}", font=F_KOD,
                       fill=r["metin"], tags=("cikis",))
-        t.create_text(orta, alt + 28, font=F_DEG, fill=r["mavi"], tags=("cikis",),
+        t.create_text(orta, alt + 28, font=F_DEG, fill=r["ana"], tags=("cikis",),
                       text=f"S({bilgi[x].hex}) = {bilgi[y].hex}     "
                            f"({bilgi[x].ikili}  →  {bilgi[y].ikili})")
 
@@ -1289,27 +1296,27 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         t.create_text(rx, y0 - 26, text="Çıkış S(x)", font=F_KALIN, fill=r["metin"])
         t.create_rectangle(orta - 110, y0 - 14, orta + 110, y0 + (n - 1) * sat + 14,
                            fill=r["kart"], outline=r["kenar"])
-        t.create_text(orta, y0 - 26, text="S-KUTUSU", font=F_KALIN, fill=r["mavi"])
+        t.create_text(orta, y0 - 26, text="S-KUTUSU", font=F_KALIN, fill=r["ana"])
         for i in range(n):
             if i != x:
                 t.create_line(lx + yari, y0 + i * sat, rx - yari, y0 + tablo[i] * sat,
                               fill=r["cizgi"], arrow=tk.LAST)
-        t.create_line(lx + yari, y0 + x * sat, rx - yari, y0 + y * sat, fill=r["mavi"],
+        t.create_line(lx + yari, y0 + x * sat, rx - yari, y0 + y * sat, fill=r["ana"],
                       width=3, arrow=tk.LAST, tags=("cikis",))
         for i in range(n):
             yy = y0 + i * sat
             etiket = f"{bilgi[i].hex}  {bilgi[i].ikili}"
             secili_g = i == x
             t.create_rectangle(lx - yari, yy - 11, lx + yari, yy + 11, tags=(f"g{i}",),
-                               fill=r["mavi"] if secili_g else r["bg"],
-                               outline=r["mavi"] if secili_g else r["kenar"])
+                               fill=r["ana"] if secili_g else r["bg"],
+                               outline=r["ana"] if secili_g else r["kenar"])
             t.create_text(lx, yy, text=etiket, font=F_KOD, tags=(f"g{i}",),
                           fill=r["beyaz"] if secili_g else r["metin"])
             t.tag_bind(f"g{i}", "<Button-1>", lambda _e, i=i: self._giris_sec(i))
             t.tag_bind(f"g{i}", "<Enter>", lambda _e: t.configure(cursor="hand2"))
             t.tag_bind(f"g{i}", "<Leave>", lambda _e: t.configure(cursor=""))
             if i == y:
-                dolgu, kenar, yazi = r["mavi"], r["mavi"], r["beyaz"]
+                dolgu, kenar, yazi = r["ana"], r["ana"], r["beyaz"]
             elif gelen[i] == 0:
                 dolgu, kenar, yazi = r["kart"], r["kenar"], r["ikincil"]
             elif gelen[i] > 1:

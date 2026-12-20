@@ -135,7 +135,7 @@ class Sunum:
         r = self._renkler()
         for i, lbl in enumerate(self._adim_lbl):
             secili = i == self.no
-            lbl.configure(bg=r["mavi"] if secili else r["bg"],
+            lbl.configure(bg=r["ana"] if secili else r["bg"],
                           fg=r["beyaz"] if secili else r["ikincil"])
         self._zamanla("sahne", 60, self._sahne_kur)
 
@@ -174,7 +174,7 @@ class Sunum:
     def _altyazi(self, metin: str, renk: str | None = None) -> None:
         """Sahnenin altındaki tek satırlık sonuç cümlesi."""
         self.tuval.delete("altyazi")
-        self._yazi(self.W / 2, self.H - 20, metin, F_ORTA, renk or self.r["mavi"], "altyazi")
+        self._yazi(self.W / 2, self.H - 20, metin, F_ORTA, renk or self.r["ana"], "altyazi")
 
     def _kutu(self, x0: float, y0: float, x1: float, y1: float, dolgu: str, kenar: str,
               etiket: str | tuple = (), kalin: int = 2, yari: float = 14) -> int:
@@ -242,7 +242,7 @@ class Sunum:
             if i in oklar:
                 a, b = duraklar[oklar[i][0]], duraklar[oklar[i][1]]
                 x0, x1 = a[0] + gx + 6, b[0] - gx - 6
-                ok = t.create_line(x0, a[1], x0, a[1], fill=r["mavi"], width=3, arrow=tk.LAST)
+                ok = t.create_line(x0, a[1], x0, a[1], fill=r["ana"], width=3, arrow=tk.LAST)
                 for k in range(1, 11):
                     d = _yumusat(k / 10)
                     t.coords(ok, x0, a[1], x0 + (x1 - x0) * d, a[1] + (b[1] - a[1]) * d)
@@ -250,13 +250,13 @@ class Sunum:
             etiket, yari = f"durak{i}", boy / 2 if i < 3 else boy * 0.52
             self._kutu(x - gx + 6, yy - yari + 46, x + gx + 6, yy + yari + 46, r["kenar"],
                        r["kenar"], etiket)  # gölge
-            self._kutu(x - gx, yy - yari + 40, x + gx, yy + yari + 40, r["kart"], r["mavi"], etiket)
-            self._daire(x - gx + 4, yy - yari + 44, 14, r["mavi"], r["bg"], etiket)
+            self._kutu(x - gx, yy - yari + 40, x + gx, yy + yari + 40, r["kart"], r["ana"], etiket)
+            self._daire(x - gx + 4, yy - yari + 44, 14, r["ana"], r["bg"], etiket)
             self._yazi(x - gx + 4, yy - yari + 44, str(i + 1), F_KUCUK, r["beyaz"], etiket)
             if simge:
                 simge(x, yy + 18, etiket)
             else:
-                self._yazi(x, yy + 18, "P(x)", F_DEV, r["mavi"], etiket)
+                self._yazi(x, yy + 18, "P(x)", F_DEV, r["ana"], etiket)
             self._yazi(x, yy + yari + 2, ad, F_ORTA, None, etiket)
             self._yazi(x, yy + yari + 24, aciklama, F_KUCUK, r["ikincil"], etiket,
                        width=g - 12, justify=tk.CENTER)
@@ -274,32 +274,32 @@ class Sunum:
                                tags=etiket)
         for k in range(8):
             a = k * math.pi / 4
-            self._daire(x + 34 * math.cos(a), y + 34 * math.sin(a), 7, self.r["mavi"],
+            self._daire(x + 34 * math.cos(a), y + 34 * math.sin(a), 7, self.r["ana"],
                         self.r["kart"], etiket)
 
     def _simge_kutu(self, x: float, y: float, etiket: str) -> None:
         for k in range(3):
             yy = y - 24 + k * 24
-            self.tuval.create_line(x - 58, yy, x - 30, yy, fill=self.r["mavi"], width=3,
+            self.tuval.create_line(x - 58, yy, x - 30, yy, fill=self.r["ana"], width=3,
                                    tags=etiket)
             self.tuval.create_line(x + 30, yy, x + 58, yy, fill=self.r["basari"], width=3,
                                    tags=etiket)
-        self._kutu(x - 30, y - 36, x + 30, y + 36, self.r["mavi"], self.r["mavi"], etiket)
+        self._kutu(x - 30, y - 36, x + 30, y + 36, self.r["ana"], self.r["ana"], etiket)
         self._yazi(x, y, "S", F_DEV, self.r["beyaz"], etiket)
 
     def _simge_sutun(self, x: float, y: float, etiket: str) -> None:
         for k, h in enumerate((18, 34, 22, 56, 28, 14)):
             x0 = x - 48 + k * 16
             self.tuval.create_rectangle(x0, y + 28 - h, x0 + 12, y + 28, outline="", tags=etiket,
-                                        fill=self.r["vurgu"] if h == 56 else self.r["mavi"])
+                                        fill=self.r["vurgu"] if h == 56 else self.r["ana"])
 
     def _simge_terazi(self, x: float, y: float, etiket: str) -> None:
         t, r = self.tuval, self.r
         t.create_line(x, y - 26, x, y + 28, fill=r["ikincil"], width=4, tags=etiket)
-        t.create_line(x - 46, y - 14, x + 46, y - 34, fill=r["mavi"], width=4, tags=etiket)
+        t.create_line(x - 46, y - 14, x + 46, y - 34, fill=r["ana"], width=4, tags=etiket)
         for dx, dy in ((-46, -14), (46, -34)):
             t.create_arc(x + dx - 20, y + dy, x + dx + 20, y + dy + 36, start=180, extent=180,
-                         fill=r["mavi"], outline="", tags=etiket)
+                         fill=r["ana"], outline="", tags=etiket)
 
     # --- 2. cisim çarkı ---------------------------------------------------------------------
     def _sahne_cark(self) -> Iterator[int]:
@@ -323,8 +323,8 @@ class Sunum:
         bx = sag - (m * (boy + 6) - 6) / 2
         for i in range(m):
             x = bx + i * (boy + 6)
-            self._kutu(x, cy - 24, x + boy, cy - 24 + boy, r["bg"], r["mavi"], f"bit{i}", 2, 6)
-            self._yazi(x + boy / 2, cy - 24 + boy / 2, "0", F_BIT, r["mavi"], f"yaz{i}")
+            self._kutu(x, cy - 24, x + boy, cy - 24 + boy, r["bg"], r["ana"], f"bit{i}", 2, 6)
+            self._yazi(x + boy / 2, cy - 24 + boy / 2, "0", F_BIT, r["ana"], f"yaz{i}")
         us = self._yazi(sag, cy - 96, "", F_DEV)
         pol = self._yazi(sag, cy + 60, "", F_ORTA, width=W * 0.4, justify=tk.CENTER)
         ipucu = self._yazi(sag, cy + 124, "", F_NORMAL, r["ikincil"], width=W * 0.38,
@@ -339,7 +339,7 @@ class Sunum:
                 yield from self._ucur("halka", *yer[k - 1], x, y, 11)
                 t.delete("halka")
             for j in range(k, son + 1):
-                t.itemconfigure(f"dugum{j}", fill=r["mavi"], outline=r["mavi"])
+                t.itemconfigure(f"dugum{j}", fill=r["ana"], outline=r["ana"])
             if N > TEK_TEK_SINIR:  # küçük noktalar arasında nerede olunduğunu ibre gösterir
                 t.delete("ibre")
                 t.create_line(cx, cy, x, y, fill=r["vurgu"], width=2, tags="ibre")
@@ -347,7 +347,7 @@ class Sunum:
                 self._daire(cx, cy, 5, r["vurgu"], r["bg"], "ibre")
             for j in range(k, son + 1):
                 if j and N <= 64:
-                    t.tag_lower(t.create_line(*yer[j - 1], *yer[j], fill=r["mavi"], width=3))
+                    t.tag_lower(t.create_line(*yer[j - 1], *yer[j], fill=r["ana"], width=3))
             v = kuvvetler[son]
             if N <= 31:
                 self._yazi(x, y, self._hx(v), F_BIT if N <= 16 else F_KUCUK, r["beyaz"])
@@ -356,8 +356,8 @@ class Sunum:
                             + f"\n{self.bilgi[v].hex}")
             for i in range(m):
                 bir = v >> (m - 1 - i) & 1
-                t.itemconfigure(f"bit{i}", fill=r["mavi"] if bir else r["bg"])
-                t.itemconfigure(f"yaz{i}", text=str(bir), fill=r["beyaz"] if bir else r["mavi"])
+                t.itemconfigure(f"bit{i}", fill=r["ana"] if bir else r["bg"])
+                t.itemconfigure(f"yaz{i}", text=str(bir), fill=r["beyaz"] if bir else r["ana"])
             tasti = ustte and son and kuvvetler[son - 1] >> (m - 1) & 1
             kalan = self.bilgi[self.cisim.us(2, m)].polinom
             t.itemconfigure(ipucu, fill=r["vurgu"] if tasti else r["ikincil"], text=(
@@ -366,7 +366,7 @@ class Sunum:
             yield bekle * (2 if tasti and N <= TEK_TEK_SINIR else 1)
         if N <= 64:
             t.tag_lower(t.create_line(*yer[-1], *yer[0], fill=r["basari"], width=3))
-        for renk in (r["basari"], r["mavi"], r["basari"]):
+        for renk in (r["basari"], r["ana"], r["basari"]):
             for k in range(N):
                 t.itemconfigure(f"dugum{k}", fill=renk, outline=renk)
             yield 220
@@ -413,7 +413,7 @@ class Sunum:
         self._yazi(sol, ust, "GİRİŞ  x", F_ORTA)
         self._yazi(sag, ust, "ÇIKIŞ  S(x)", F_ORTA)
         bg, bh = min(W * 0.085, 100), min(H * 0.2, 130)
-        self._kutu(orta - bg, cy - bh, orta + bg, cy + bh, r["mavi"], r["mavi"], "makine", 5)
+        self._kutu(orta - bg, cy - bh, orta + bg, cy + bh, r["ana"], r["ana"], "makine", 5)
         self._yazi(orta, cy - 12, "S", ("Segoe UI", 44, "bold"), r["beyaz"])
         simdi = self._yazi(orta, cy + bh - 26, "", F_BIT, r["beyaz"])
         sayac = self._yazi(orta, cy + bh + 26, "", F_NORMAL, r["ikincil"])
@@ -426,13 +426,13 @@ class Sunum:
                 t.itemconfigure(f"g{x}", fill=r["secim"])
                 if n <= TEK_TEK_SINIR:
                     xg, yg = merkez(sol, x)
-                    self._top(xg, yg, self._hx(x), r["mavi"])
+                    self._top(xg, yg, self._hx(x), r["ana"])
                     yield from self._ucur("top", xg, yg, orta - bg, cy, kare_s, 65)
                     t.delete("top")
                     t.itemconfigure("makine", outline=r["vurgu"])
                     t.itemconfigure(simdi, text=f"{self._hx(x)} → {self._hx(y)}")
                     yield 90
-                    t.itemconfigure("makine", outline=r["mavi"])
+                    t.itemconfigure("makine", outline=r["ana"])
                     xc, yc = merkez(sag, y)
                     self._top(orta + bg, cy, self._hx(y), r["basari"])
                     yield from self._ucur("top", orta + bg, cy, xc, yc, kare_s, 65)
@@ -478,10 +478,10 @@ class Sunum:
         yazilar = []
         for y, ad in ((y1, "x"), (y2, f"x ⊕ {self._hx(a)}")):
             self._yazi(x_g - 62, y, ad, F_ORTA, r["ikincil"], anchor=tk.E)
-            t.create_line(x_g + 30, y, x_s - 40, y, fill=r["mavi"], width=3, arrow=tk.LAST)
-            t.create_line(x_s + 40, y, x_c - 34, y, fill=r["mavi"], width=3, arrow=tk.LAST)
-            t.create_line(x_c + 34, y, x_f - 24, yo, fill=r["mavi"], width=3, arrow=tk.LAST)
-            self._kutu(x_s - 38, y - 27, x_s + 38, y + 27, r["mavi"], r["mavi"], "makine", 4)
+            t.create_line(x_g + 30, y, x_s - 40, y, fill=r["ana"], width=3, arrow=tk.LAST)
+            t.create_line(x_s + 40, y, x_c - 34, y, fill=r["ana"], width=3, arrow=tk.LAST)
+            t.create_line(x_c + 34, y, x_f - 24, yo, fill=r["ana"], width=3, arrow=tk.LAST)
+            self._kutu(x_s - 38, y - 27, x_s + 38, y + 27, r["ana"], r["ana"], "makine", 4)
             self._yazi(x_s, y, "S", F_ORTA, r["beyaz"])
             for x in (x_g, x_c):
                 self._kutu(x - 32, y - 21, x + 32, y + 21, r["kart"], r["cizgi"])
@@ -501,7 +501,7 @@ class Sunum:
         bosluk = min(4.0, gen * 0.15)
         for b in range(n):
             x0 = sol + b * gen
-            t.create_rectangle(x0 + bosluk, taban, x0 + gen - bosluk, taban, fill=r["mavi"],
+            t.create_rectangle(x0 + bosluk, taban, x0 + gen - bosluk, taban, fill=r["ana"],
                                outline="", tags=f"s{b}")
             if gen >= 20 or b % (n // 4) == 0 or b == n - 1:
                 self._yazi(x0 + gen / 2, taban + 12, self._hx(b), F_KUCUK, r["ikincil"])
@@ -519,7 +519,7 @@ class Sunum:
                     t.itemconfigure(fark_y, text=f"= {self._hx(fark)}")
                     t.itemconfigure("makine", outline=r["vurgu"])
                     yield 120
-                    t.itemconfigure("makine", outline=r["mavi"])
+                    t.itemconfigure("makine", outline=r["ana"])
                     self._top(x_f, yo, self._hx(fark), r["vurgu"])
                     yield from self._ucur("top", x_f, yo, hx, hy, 14 if n <= 16 else 8, 24)
                     t.delete("top")
@@ -569,7 +569,7 @@ class Sunum:
             t.delete("terazi")
             uclar = []
             dx, dy = kol * math.cos(egim), kol * math.sin(egim)
-            t.create_line(px - dx, py + dy, px + dx, py - dy, fill=r["mavi"], width=8,
+            t.create_line(px - dx, py + dy, px + dx, py - dy, fill=r["ana"], width=8,
                           capstyle=tk.ROUND, tags="terazi")
             for yon, adet, ad, renk in ((-1, esit, "eşit", r["basari"]),
                                         (1, farkli, "farklı", r["hata"])):
@@ -586,7 +586,7 @@ class Sunum:
                                     r["bg"], "terazi", 1)
                     kalan, sira = kalan - en, sira + 1
                 t.create_arc(ux - 76, ky - 24, ux + 76, ky + 24, start=180, extent=180,
-                             fill=r["mavi"], outline="", tags="terazi")
+                             fill=r["ana"], outline="", tags="terazi")
                 self._yazi(ux, ky + 42, f"{ad}: {adet}", F_ORTA, renk, "terazi")
                 uclar.append((ux, ky - 16))
             self._daire(px, py, 11, r["vurgu"], r["bg"], "terazi", 3)
@@ -647,7 +647,7 @@ class Sunum:
                             x0, yy, g))
             t.create_rectangle(x0 - 2, yy - 2, x0 + g + 1, yy + g + 1, outline=r["cizgi"], width=2)
             self._yazi(x, yy - 20, ad, F_ORTA)
-            aciklama = "mavi: +   kırmızı: −" if isaretli else "belirgin renk: sık görülen fark"
+            aciklama = "pembe: +   turkuaz: −" if isaretli else "belirgin renk: sık görülen fark"
             self._yazi(x, yy + g + 18, aciklama, F_KUCUK, r["ikincil"])
         for i in range(1, 56):
             for oge, x0, yy, g in ortuler:
@@ -661,7 +661,7 @@ class Sunum:
         t.create_arc(gx - R, gy - R, gx + R, gy + R, start=90, extent=-359.9, style=tk.ARC,
                      outline=r["kenar"], width=16)
         yay = t.create_arc(gx - R, gy - R, gx + R, gy + R, start=90, extent=0, style=tk.ARC,
-                           outline=r["mavi"], width=16)
+                           outline=r["ana"], width=16)
         yuzde = self._yazi(gx, gy - 8, "", F_BASLIK)
         self._yazi(gx, gy + 20, "doğrusal değil", F_KUCUK, r["ikincil"])
         for i in range(1, 43):
@@ -671,8 +671,8 @@ class Sunum:
             yield KARE_MS
         renk = r["basari" if self.sbox.birebir else "hata"]
         for i, (metin, yr) in enumerate((
-                (f"NLM = {an.dogrusalsizlik} / {self.nlm_ust}", r["mavi"]),
-                (f"δ = {an.max_ddt}", r["mavi"]),
+                (f"NLM = {an.dogrusalsizlik} / {self.nlm_ust}", r["ana"]),
+                (f"δ = {an.max_ddt}", r["ana"]),
                 ("Birebir" if self.sbox.birebir else "Birebir değil", renk))):
             yy, etiket = gy + R + 42 + i * 46, f"kart{i}"
             self._kutu(gx - 100 + 60, yy - 18, gx + 100 + 60, yy + 18, r["kart"], yr, etiket)

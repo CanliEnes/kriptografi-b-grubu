@@ -181,16 +181,16 @@ class TestUI(unittest.TestCase):
         self.ui._arayuz_kur(kok)
         self.ui._guncelle()
         self.assertEqual(self.ui._tema, "acik")
-        self.assertEqual(kok.cget("bg"), "#FFFFFF")
+        self.assertEqual(kok.cget("bg"), "#FFF5F8")
 
         self.ui._tema_degistir()
         self.assertEqual(self.ui._tema, "koyu")
-        self.assertEqual(kok.cget("bg"), "#0F172A")
-        self.assertEqual(self.ui._tuval.cget("bg"), "#0F172A")
+        self.assertEqual(kok.cget("bg"), "#1F0A18")
+        self.assertEqual(self.ui._tuval.cget("bg"), "#1F0A18")
         self.assertEqual(self.ui._kart_widget[1][0].cget("bg"), "#052E16")
 
         self.ui._ornek_yukle("x^4 + x + 1", "x^3")
-        self.assertEqual(self.ui._kart_widget[1][0].cget("bg"), "#450A0A")
+        self.assertEqual(self.ui._kart_widget[1][0].cget("bg"), "#4A0D0D")
 
         # Animasyonlar: hücre hesabı, GF α kuvvetleri, sayarak gelen kart (olay döngüsü
         # çalışmadan da son değer hemen yazılır)
@@ -207,7 +207,7 @@ class TestUI(unittest.TestCase):
 
         self.ui._tema_degistir()
         self.assertEqual(self.ui._tema, "acik")
-        self.assertEqual(kok.cget("bg"), "#FFFFFF")
+        self.assertEqual(kok.cget("bg"), "#FFF5F8")
 
 
 class TestGercekArayuz(unittest.TestCase):
@@ -343,7 +343,7 @@ class TestGercekArayuz(unittest.TestCase):
             self.kok.tk.call("after", 1)
         self.assertEqual((s.no, s.tuval.find_withtag("altyazi")), (2, ()))
         self.ui._tema_degistir()
-        self.assertEqual(s.tuval.cget("bg"), "#0F172A")
+        self.assertEqual(s.tuval.cget("bg"), "#1F0A18")
         self.ui._ornek_yukle("x^4 + 1", "x^-1")  # sunum sürerken hatalı giriş
         self.assertIsNone(s.no)
         self.assertFalse(s.duraklatildi)

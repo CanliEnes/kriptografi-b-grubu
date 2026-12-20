@@ -235,7 +235,7 @@ tamsayi  := [ "-" ] rakam+
 
 ### 7.4 Grup 3 — P4: Arayüz (`src/ui/window.py`)
 
-Görünüm, Bölüm 9'daki **Beyaz Tema UI Tasarım Rehberi**ne birebir uyar. Rehberdeki renkler ve yazı tipleri dosyanın başında **tek bir sabitler bloğunda** tanımlanır; kodun içine dağınık renk kodu yazılmaz.
+Görünüm, Bölüm 9'daki **Pembe Tema UI Tasarım Rehberi**ne birebir uyar. Rehberdeki renkler ve yazı tipleri dosyanın başında **tek bir sabitler bloğunda** tanımlanır; kodun içine dağınık renk kodu yazılmaz.
 
 **3a · Pencere iskeleti (rehberdeki 3 katman)**
 - Pencere başlığı: `"Kriptografi Laboratuvarı — GF(2^m), S-Kutusu, DDT & LAT"`. Tema: `ttk.Style` ile `clam`.
@@ -306,14 +306,15 @@ Her kart **aynen** kopyalanır. Kartın başındaki ortak paragraf, üç grubun 
 
 **Grup 2 kartı:** Ortak paragraf + "Yalnızca `src/sbox/generator.py`, `src/sbox/analysis.py` ve `tests/test_sbox_analysis.py` üzerinde çalış. `src.gf2m`'yi import etme, cisim işlemlerini `cisim` nesnesi üzerinden çağır. Bölüm 7.2 ve 7.3'teki 2a–2d alt görevlerini uygula. Grup 1 birleşmeden önce `analysis.py` ile başla, çünkü bu dosya cisme bağlı değil. Kabul değerlerini teste ekle ve `@unittest.skip` satırını kaldır."
 
-**Grup 3 kartı:** Ortak paragraf + "Yalnızca `src/ui/window.py` ve `tests/test_ui.py` üzerinde çalış. `src.gf2m` veya `src.sbox`'ı import etme. Bölüm 7.4'teki 3a–3d alt görevlerini ve Beyaz Tema UI Tasarım Rehberi'ni uygula (`ttk.Style` `clam` teması). Bütün tabloları tek `_tablo_doldur` yardımcısıyla çiz. Grup 1 ve 2 birleşmeden önce sahte sınıflarla test et."
+**Grup 3 kartı:** Ortak paragraf + "Yalnızca `src/ui/window.py` ve `tests/test_ui.py` üzerinde çalış. `src.gf2m` veya `src.sbox`'ı import etme. Bölüm 7.4'teki 3a–3d alt görevlerini ve Pembe Tema UI Tasarım Rehberi'ni uygula (`ttk.Style` `clam` teması). Bütün tabloları tek `_tablo_doldur` yardımcısıyla çiz. Grup 1 ve 2 birleşmeden önce sahte sınıflarla test et."
 
-#### Grup 3 İçin Beyaz Tema UI Tasarım Rehberi
+#### Grup 3 İçin Pembe Tema UI Tasarım Rehberi
 - **Renk Paleti:**
-  - Ana arka plan: `#FFFFFF` | Kart / üst panel yüzeyi: `#F8FAFC` | Kenarlık: `#E2E8F0`
-  - Ana metin: `#0F172A` | İkincil / ipucu metni: `#64748B`
-  - Birincil buton: `#2563EB` (hover `#1D4ED8`, yazı `#FFFFFF`)
-  - Başarı: `#16A34A` (zemin `#F0FDF4`) | Hata: `#DC2626` (zemin `#FEF2F2`)
+  - Ana arka plan: `#FFF5F8` | Kart / üst panel yüzeyi: `#FFFFFF` | Kenarlık: `#F9CFE0`
+  - Ana metin: `#3B0A2A` | İkincil / ipucu metni: `#8A5A75`
+  - Birincil buton ve seçili sekme: `#DB2777` (hover `#BE185D`, yazı `#FFFFFF`)
+  - Başarı: `#15803D` (zemin `#F0FDF4`) | Hata: `#B91C1C` (zemin `#FEE2E2`)
+  - Isı haritası: artı değerler pembe, LAT'taki eksi değerler turkuaz `#0F766E` | En büyük değer: kırmızı `#B00020`
 - **Yazı Tipleri:** Başlık ve kontroller `Segoe UI` (10–13 pt); tablo, ikili/hex ve DDT/LAT matrisleri `Consolas` (10 pt, sabit genişlik).
 - **Ekran Düzeni (3 Sade Katman):**
   1. **Üst Kontrol Kartı:** İndirgenemez polinom girişi (`x^4 + x + 1`), haritalama fonksiyonu girişi (`x^-1`), sağda `Hesapla` butonu (`Enter` destekli) ve altta 3–4 hızlı örnek butonu.
