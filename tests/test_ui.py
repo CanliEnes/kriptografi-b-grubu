@@ -19,7 +19,7 @@ from src.contracts import (
 from src.gf2m import GF2m
 from src.sbox import Kriptanaliz, SKutusuUretici
 from src.ui import UygulamaArayuzu
-from src.ui.window import _us_bul
+from src.ui.window import GERCEK_AES, _us_bul
 
 ORNEK_SBOX_4BIT = [0, 1, 9, 14, 13, 11, 7, 6, 15, 2, 12, 5, 10, 4, 3, 8]
 
@@ -369,6 +369,28 @@ class TestGercekArayuz(unittest.TestCase):
             for a, b in [(0, 0), (1, 0), (0, 1), (1, 2), (2, 1), (5, 77), (77, 5), (255, 254)]:
                 piksel = u["resim"].get(b * u["hucre"] + 1, a * u["hucre"] + 1)
                 self.assertEqual(renk.setdefault(matris[a][b], piksel), piksel)
+
+    def test_hatali_giriste_sunum_oynamaz(self) -> None:
+        self.ui._ornek_yukle("x^4 + 1", "x^-1")
+        self.ui._defter.select(self.ui._sunum.cerceve)
+        self.kok.update()
+        self.ui._sunum.git(0)  # sahne etiketine tıklamak bunu çağırır
+        self._bekle(lambda: "sahne" not in self.ui._isler)
+        self.assertIsNone(self.ui._sunum.no)
+
+    def test_gercek_aes_ornegi(self) -> None:
+        self.ui._ornek_yukle(*GERCEK_AES)
+        # FIPS 197: önce ters, sonra b_i = y_i + y_(i+4) + ... + y_(i+7) + c_i (c = 0x63)
+        ters = self.ui._son_cisim.ters
+        beklenen = [sum(((ters(x) * 0x101 >> i) ^ (ters(x) * 0x101 >> i + 4)
+                         ^ (ters(x) * 0x101 >> i + 5) ^ (ters(x) * 0x101 >> i + 6)
+                         ^ (ters(x) * 0x101 >> i + 7) ^ (0x63 >> i)) % 2 << i for i in range(8))
+                    for x in range(256)]
+        self.assertEqual(self.ui._son_sbox.tablo, beklenen)
+        self.assertEqual(beklenen[:4], [0x63, 0x7C, 0x77, 0x7B])
+        self.assertTrue(self.ui._bilgi_lbl.winfo_manager())
+        self.ui._ornek_yukle("x^4 + x + 1", "x^-1")
+        self.assertFalse(self.ui._bilgi_lbl.winfo_manager())
 
     def test_hesap_paneli_satirlari_kesilmez(self) -> None:
         for polinom in ["x^4 + x + 1", "x^8 + x^4 + x^3 + x + 1", "x^10 + x^3 + 1"]:

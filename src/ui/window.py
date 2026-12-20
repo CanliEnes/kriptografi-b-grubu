@@ -38,7 +38,15 @@ ORNEKLER = (
     ("GF(2^4) • x^7", "x^4 + x + 1", "x^7"),
     ("GF(2^3) • x^-1", "x^3 + x + 1", "x^-1"),
     ("AES GF(2^8) • x^-1", "x^8 + x^4 + x^3 + x + 1", "x^-1"),
+    # AES'in afin adımı, tersin 2^i'inci kuvvetlerinin toplamı (+ 0x63) olarak yazılabilir.
+    ("★ Gerçek AES (2001)", "x^8 + x^4 + x^3 + x + 1",
+     "0x05*x^-1 + 0x09*x^-2 + 0xF9*x^-4 + 0x25*x^-8 + 0xF4*x^-16 + x^-32 + 0xB5*x^-64"
+     " + 0x8F*x^-128 + 0x63"),
 )
+GERCEK_AES = ORNEKLER[-1][1:]
+GERCEK_AES_BILGI = (
+    "Gerçek şifre: AES (Rijndael). Joan Daemen ve Vincent Rijmen tasarladı; NIST 2 Ekim 2000'de "
+    "seçti, 26 Kasım 2001'de FIPS 197 standardı yaptı. Wi-Fi (WPA2) ve HTTPS'te kullanılır.")
 # Formüller ders notlarındaki gösterimle yazılır (n: bit sayısı, a/b: giriş/çıkış farkı/maskesi)
 DDT_FORMUL = "Fark Dağılım Tablosu:   XOR(a, b) = #{ x ∈ GF(2^n) | S(x) ⊕ S(x ⊕ a) = b }"
 LAT_FORMUL = ("Doğrusal Yaklaşım Tablosu:   LAT(Γa, Γb) = #{ x ∈ GF(2^n) | Γa•x = Γb•S(x) }"
@@ -739,13 +747,15 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             btn = ttk.Button(ornekler, text=ad, style="Ornek.TButton",
                              command=lambda p=p, f=f: self._ornek_yukle(p, f))
             btn.pack(side=tk.LEFT, padx=(0, 6))
+        self._bilgi_lbl = tk.Label(self._ust_kart, text=GERCEK_AES_BILGI, font=F_KUCUK)
+        self._kaydet(self._bilgi_lbl, bg="kart", fg="ana")
 
         cubuk = tk.Frame(self._ust_alan)
         self._kaydet(cubuk, bg="bg")
         cubuk.pack(fill=tk.X, pady=(0, 10))
         self._kart_widget: list[tuple[tk.Frame, tk.Label, tk.Label]] = []
         for i, baslik in enumerate(KART_BASLIK):
-            cubuk.columnconfigure(i, weight=1, uniform="kart")
+            cubuk.columnconfigure(i, weight=4 if i == 3 else 3, uniform="kart")
             if i == 1:
                 k = tk.Frame(cubuk, bg=self._r["bg"], highlightbackground=self._r["kenar"],
                              highlightthickness=1, padx=12, pady=8)
@@ -1357,6 +1367,10 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
     def _guncelle(self) -> None:
         """Hesaplar ve gösterir; uzun hesapta düğmede 'Hesaplanıyor…' yazar."""
         self._sunum_kapat()
+        if (self._polinom_var.get().strip(), self._ifade_var.get().strip()) == GERCEK_AES:
+            self._bilgi_lbl.pack(anchor=tk.W, pady=(8, 0))
+        else:
+            self._bilgi_lbl.pack_forget()
         self._hesap_btn.configure(text="Hesaplanıyor…")
         self._kok.configure(cursor="watch")
         self._kok.update_idletasks()

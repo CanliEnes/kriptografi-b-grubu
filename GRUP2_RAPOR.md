@@ -76,7 +76,7 @@ Gerçek AES S-kutusu (ters alma ve afin dönüşüm), bilinen polinom gösterimi
 
 ## 6. Testler
 
-`python -m unittest discover -s tests` komutuyla bütün proje testleri çalışır. 64 testin hepsi geçiyor; bunların 31'i Grup 2'ye ait. Grup 2 testleri neleri kapsıyor:
+`python -m unittest discover -s tests` komutuyla bütün proje testleri çalışır. 66 testin hepsi geçiyor; bunların 31'i Grup 2'ye ait. Grup 2 testleri neleri kapsıyor:
 
 - **Kabul değerleri:** Proje yönergesindeki S-kutusu tabloları, slayt S-kutusu, AES değerleri.
 - **Kaba kuvvetle karşılaştırma:** Hızlı Walsh-Hadamard ile hesaplanan LAT ve DDT, tanımdan tek tek sayılan değerlerle karşılaştırılıyor. Örnek olarak bilinen S-kutuları ve N = 2 ile 32 arasında rastgele S-kutuları kullanılıyor.

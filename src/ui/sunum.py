@@ -111,6 +111,7 @@ class Sunum:
         self.ifade = sbox.ifade if len(sbox.ifade) <= 24 else sbox.ifade[:21] + "..."
         self.n, self.m = len(sbox.tablo), sbox.m
         self.tuval.focus_set()
+        self.no = 0
         self.git(0)
 
     def bitir(self) -> None:
@@ -121,7 +122,7 @@ class Sunum:
 
     def git(self, no: int) -> None:
         """İstenen sahneyi baştan oynatır; ilk ve son sahnenin dışına çıkmaz."""
-        if self.no is None and no != 0:
+        if self.no is None:  # sunum başlamadı: gösterilecek sonuç yok
             return
         self.no = max(0, min(no, len(self._adim_lbl) - 1))
         self.tuval.delete("altyazi")
