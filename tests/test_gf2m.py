@@ -5,6 +5,7 @@ AGENTS.md Bölüm 7.1'deki kabul değerleri burada doğrulanır.
 `python -m unittest discover -s tests -v` ile çalıştırılır.
 """
 
+import re
 import unittest
 
 from src.contracts import GFElemanBilgi
@@ -134,6 +135,19 @@ class TestGF2m(unittest.TestCase):
         self.assertFalse(gf.ilkel_mi)
         self.assertEqual(gf.uretec, 0)
         self.assertEqual(gf.eleman_tablosu()[0].kuvvet, "-")
+
+    def test_gecersiz_polinom_nedeni_aciklanir(self) -> None:
+        durumlar = {
+            "(2x^4 + 2x + 2+0)/2": "parantez, çarpma ve bölme",
+            "2x^4 + x + 1": "yalnızca 0 ya da 1",
+            "x^4 + x + 3": "yalnızca 0 ya da 1",
+            "x^4 - x + 1": "'-' yerine '+'",
+            "x^4 + y + 1": "x^k, x ya da 1 biçiminde",
+        }
+        for polinom, ipucu in durumlar.items():
+            with self.subTest(polinom=polinom):
+                with self.assertRaisesRegex(ValueError, re.escape(ipucu)):
+                    GF2m(polinom)
 
     def test_dev_us_bellegi_tasirmaz(self) -> None:
         # Bu üsler önce MemoryError/OverflowError veriyordu; arayüz yalnızca ValueError yakalar.

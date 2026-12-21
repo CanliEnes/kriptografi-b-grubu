@@ -13,6 +13,23 @@ import re
 from src.contracts import GFElemanBilgi, SonluCisimBase
 
 
+def _polinom_ipucu(metin: str) -> str:
+    """Geçersiz polinom metninde kullanıcının neyi yanlış yazdığını açıklar."""
+    ipuclari = []
+    if any(c in metin for c in "()*/"):
+        ipuclari.append("parantez, çarpma ve bölme yazılamaz, polinomu açık hâliyle girin "
+                        "(ör. x^4 + x + 1)")
+    katsayi = re.search(r"(?:^|[+(*/-])(\d+)(?=x|[+)*/-]|$)", metin)
+    if re.search(r"\d+x", metin) or (katsayi and katsayi.group(1).lstrip("0") not in ("", "1")):
+        ipuclari.append("katsayılar GF(2)'de yalnızca 0 ya da 1 olabilir "
+                        "(2 ≡ 0 mod 2, yani 2x^4 terimi aslında 0'dır)")
+    if "-" in metin:
+        ipuclari.append("GF(2)'de çıkarma toplamayla aynıdır, '-' yerine '+' yazın")
+    if not ipuclari:
+        ipuclari.append("terimler x^k, x ya da 1 biçiminde olmalı ve '+' ile ayrılmalı")
+    return "; ".join(ipuclari[:2])
+
+
 def polinom_ayristir(polinom: str | int) -> int:
     """Polinom metnini ('x^4 + x + 1', '0b10011', '0x13') veya tamsayıyı bit maskesine çevirir."""
     if isinstance(polinom, int):
@@ -43,7 +60,7 @@ def polinom_ayristir(polinom: str | int) -> int:
                 raise ValueError(f"Desteklenmeyen derece (2..16 bekleniyor): '{polinom}'")
             deger ^= 1 << int(us)
         elif terim != "0":  # "0" terimi toplamı değiştirmez
-            raise ValueError(f"Geçersiz polinom: '{polinom}'")
+            raise ValueError(f"Geçersiz polinom: '{polinom}' — {_polinom_ipucu(metin)}")
     return deger
 
 
