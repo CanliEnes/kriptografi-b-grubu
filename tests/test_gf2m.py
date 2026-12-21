@@ -143,11 +143,26 @@ class TestGF2m(unittest.TestCase):
             "x^4 + x + 3": "yalnızca 0 ya da 1",
             "x^4 - x + 1": "'-' yerine '+'",
             "x^4 + y + 1": "x^k, x ya da 1 biçiminde",
+            "1x^4 + x + 1": "katsayı yazılmaz",
+            "x^4 + 0x + 1": "katsayı yazılmaz",
+            "x^-4 + 1": "üs negatif olamaz",
         }
         for polinom, ipucu in durumlar.items():
             with self.subTest(polinom=polinom):
                 with self.assertRaisesRegex(ValueError, re.escape(ipucu)):
                     GF2m(polinom)
+        # Üs katsayı sanılmamalı, '^-' de çıkarma değildir.
+        with self.assertRaises(ValueError) as hata:
+            GF2m("x^-4 + 1")
+        self.assertNotIn("katsayılar", str(hata.exception))
+        self.assertNotIn("'-' yerine", str(hata.exception))
+
+    def test_uzun_gecersiz_polinom_hizli_reddedilir(self) -> None:
+        # Uzun rakam dizisinde ipucu araması önce karesel sürede çalışıp arayüzü donduruyordu.
+        for metin in ["9" * 50000 + "y", "2" * 50000 + "x", "-" * 50000]:
+            with self.subTest(uzunluk=len(metin)):
+                with self.assertRaises(ValueError):
+                    polinom_ayristir(metin)
 
     def test_dev_us_bellegi_tasirmaz(self) -> None:
         # Bu üsler önce MemoryError/OverflowError veriyordu; arayüz yalnızca ValueError yakalar.

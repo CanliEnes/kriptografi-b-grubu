@@ -19,11 +19,15 @@ def _polinom_ipucu(metin: str) -> str:
     if any(c in metin for c in "()*/"):
         ipuclari.append("parantez, çarpma ve bölme yazılamaz, polinomu açık hâliyle girin "
                         "(ör. x^4 + x + 1)")
-    katsayi = re.search(r"(?:^|[+(*/-])(\d+)(?=x|[+)*/-]|$)", metin)
-    if re.search(r"\d+x", metin) or (katsayi and katsayi.group(1).lstrip("0") not in ("", "1")):
+    if "^-" in metin:
+        ipuclari.append("üs negatif olamaz, terimler x^0, x^1, x^2, ... biçimindedir")
+    sade = re.sub(r"\^-?\d*", "", metin)  # üsteki sayılar katsayı sanılmasın
+    if any(k.lstrip("0") not in ("", "1") for k in re.findall(r"\d+", sade)):
         ipuclari.append("katsayılar GF(2)'de yalnızca 0 ya da 1 olabilir "
-                        "(2 ≡ 0 mod 2, yani 2x^4 terimi aslında 0'dır)")
-    if "-" in metin:
+                        "(çift sayı 0, tek sayı 1 demektir: 2x^4 = 0, 3 = 1)")
+    elif re.search(r"\dx", sade):
+        ipuclari.append("katsayı yazılmaz: 1x^k yerine x^k yazın, 0x^k terimini silin")
+    if re.search(r"(?<!\^)-", metin):
         ipuclari.append("GF(2)'de çıkarma toplamayla aynıdır, '-' yerine '+' yazın")
     if not ipuclari:
         ipuclari.append("terimler x^k, x ya da 1 biçiminde olmalı ve '+' ile ayrılmalı")

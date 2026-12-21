@@ -700,9 +700,12 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
         ana.pack(fill=tk.BOTH, expand=True)
 
         self._uyari_serit = self._kutu(ana, bg_k="hata_bg", kenar_k="hata", px=10, py=6)
-        u_lbl = tk.Label(self._uyari_serit, textvariable=self._uyari_var, font=F_UI, anchor=tk.W)
+        u_lbl = tk.Label(self._uyari_serit, textvariable=self._uyari_var, font=F_UI, anchor=tk.W,
+                         justify=tk.LEFT)
         self._kaydet(u_lbl, bg="hata_bg", fg="hata")
         u_lbl.pack(fill=tk.X)
+        # Uzun ipucu pencere daralınca kesilmesin, alt satıra kaysın.
+        u_lbl.bind("<Configure>", lambda e: u_lbl.configure(wraplength=max(e.width - 8, 200)))
 
         self._ust_alan = tk.Frame(ana)
         self._kaydet(self._ust_alan, bg="bg")
@@ -1063,7 +1066,8 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
                             f"üretildi, {ad} ilkel elemandır.")
             else:
                 d["not"] = (f"{ad}^{d['k']} = 1: yalnızca {d['k']} eleman üretildi, {ad} ilkel "
-                            f"değil. Bu cismin üreteci {self._son_cisim.uretec}.")
+                            f"değil. Bu cismin üreteci "
+                            f"{self._gf_polinom(self._son_cisim.uretec, 'x')}.")
 
     def _gf_yeniden_ciz(self) -> None:
         """GF animasyonunun güncel karesini çizer: kuvvet, bit kutuları, açıklama, liste."""
@@ -1388,7 +1392,7 @@ class UygulamaArayuzu(UygulamaArayuzuBase):
             )
         except ValueError as hata:
             mesaj = str(hata)
-            self._uyari_var.set(mesaj if len(mesaj) <= 140 else mesaj[:137] + "...")
+            self._uyari_var.set(mesaj if len(mesaj) <= 300 else mesaj[:297] + "...")
             if not self._uyari_serit.winfo_ismapped():
                 self._uyari_serit.pack(fill=tk.X, pady=(0, 8), before=self._ust_alan)
             self._son_cisim = None

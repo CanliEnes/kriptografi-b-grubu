@@ -411,7 +411,7 @@ class TestGercekArayuz(unittest.TestCase):
 
     def test_uzun_hata_mesaji_kisaltilir(self) -> None:
         self.ui._ornek_yukle("x^4 + y" * 100, "x")
-        self.assertLessEqual(len(self.ui._uyari_var.get()), 140)
+        self.assertLessEqual(len(self.ui._uyari_var.get()), 300)
 
 
 if __name__ == "__main__":
